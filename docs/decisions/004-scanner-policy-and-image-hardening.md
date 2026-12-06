@@ -24,6 +24,11 @@ none. The newest `python:3.14-slim` still shipped `openssl` 3.5.9, so rebuilding
   logging, cross-region replication and event notifications on the state bucket (no consumer, and
   versioning already covers recovery).
 
+- Checkov runs from `pip install checkov==3.4.14` instead of the checkov-action. The first blocking
+  run failed on `CKV_AWS_19` and `CKV_AWS_21`: the action bundles Checkov 2.0.930, which does not
+  link the separate versioning and encryption resources to the bucket. Skipping them would have
+  recorded a false reason, so the tool was changed instead. CI and local runs now use one version.
+
 **Result:** Trivy HIGH+CRITICAL fixed findings 12 to 0, measured on the exact image CI pushed and
 then on the rebuilt image. Checkov: 0 failed, 5 skipped with reasons.
 
@@ -31,7 +36,7 @@ then on the rebuilt image. Checkov: 0 failed, 5 skipped with reasons.
 - Image grew from 223 MB to 226 MB: the upgrade layer still contains the old package files below it.
 - A new fixed HIGH CVE in the base image turns the build red until the Dockerfile is updated. That
   is the intent, but it can block unrelated work.
-- Local checks used the latest Checkov and Trivy images; the CI actions pin their own versions, so
-  results can differ slightly.
+- Checkov is pinned by hand to 3.4.14 and must be bumped manually. Trivy still comes from its
+  action, so local Trivy results can differ slightly from CI.
 - Skipped checks are accepted risk, not fixed risk. Revisit them when the project holds anything
   other than invented dev data.

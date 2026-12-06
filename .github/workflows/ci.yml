@@ -61,13 +61,16 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       # Blocking: accepted exceptions are written next to the code as checkov:skip with a reason.
-      # "all" because a comma list is rejected by Checkov; it also covers workflows and secrets.
-      - name: Checkov scan
-        uses: bridgecrewio/checkov-action@99bb2caf247dfd9f03cf984373bc6043d4e32ebf # v12.1347.0
+      # Installed from pip, not the checkov-action: the action bundles Checkov 2.0.930, which does not
+      # link S3 versioning/encryption resources to their bucket and reports false failures.
+      # --framework all also covers workflows and secrets. See decision 004.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          directory: .
-          framework: all
-          soft_fail: false
+          python-version: "3.14"
+      - name: Checkov scan
+        run: |
+          pip install checkov==3.4.14
+          checkov -d . --framework all --compact
 
   push:
     name: push to ECR
