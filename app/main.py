@@ -1,0 +1,108 @@
+"""MetalForge inventory API."""
+
+import logging
+import time
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response, status
+from fastapi.responses import JSONResponse
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+)
+
+from app.logs import configure_logging
+from app.models import Server, ServerUpdate
+from app.repository import (
+    InMemoryServerRepository,
+    ServerExists,
+    ServerNotFound,
+    ServerRepository,
+)
+
+logger = logging.getLogger("metalforge.api")
+
+
+def create_app(repo: ServerRepository | None = None) -> FastAPI:
+    repo = repo if repo is not None else InMemoryServerRepository()
+    app = FastAPI(title="MetalForge Inventory API")
+
+    # A registry per app, so each test starts with clean counters.
+    registry = CollectorRegistry()
+    requests = Counter(
+        "http_requests", "HTTP requests", ["method", "route", "status"], registry=registry
+    )
+    latency = Histogram(
+        "http_request_duration_seconds", "Request latency", ["method", "route"], registry=registry
+    )
+
+    @app.middleware("http")
+    async def observe(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        start = time.perf_counter()
+        code = 500  # stays 500 if the handler raises
+        try:
+            response = await call_next(request)
+            code = response.status_code
+            return response
+        finally:
+            elapsed = time.perf_counter() - start
+            # Label by route template, not raw path, to keep metric cardinality bounded.
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            requests.labels(request.method, route, str(code)).inc()
+            latency.labels(request.method, route).observe(elapsed)
+            logger.info(
+                "request",
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": code,
+                    "duration_ms": round(elapsed * 1000, 2),
+                },
+            )
+
+    @app.exception_handler(ServerExists)
+    def on_exists(request: Request, exc: ServerExists) -> JSONResponse:
+        return JSONResponse({"detail": f"server '{exc}' already exists"}, status_code=409)
+
+    @app.exception_handler(ServerNotFound)
+    def on_not_found(request: Request, exc: ServerNotFound) -> JSONResponse:
+        return JSONResponse({"detail": f"server '{exc}' not found"}, status_code=404)
+
+    @app.post("/servers", status_code=status.HTTP_201_CREATED)
+    def create_server(server: Server) -> Server:
+        return repo.add(server)
+
+    @app.get("/servers")
+    def list_servers() -> list[Server]:
+        return repo.list()
+
+    @app.get("/servers/{name}")
+    def get_server(name: str) -> Server:
+        return repo.get(name)
+
+    @app.patch("/servers/{name}")
+    def update_server(name: str, changes: ServerUpdate) -> Server:
+        return repo.update(name, changes)
+
+    @app.delete("/servers/{name}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_server(name: str) -> None:
+        repo.delete(name)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/metrics")
+    def metrics() -> Response:
+        return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
+
+    return app
+
+
+configure_logging()
+app = create_app()
