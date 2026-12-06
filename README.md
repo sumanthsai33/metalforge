@@ -58,6 +58,22 @@ docker build -t metalforge-api:dev .
 docker run --rm -p 8000:8000 metalforge-api:dev
 ```
 
+## Infrastructure
+
+Terraform lives in `infra/terraform/`, one directory per layer. Authenticate with IAM Identity Center
+(`aws sso login --profile metalforge`); no access keys are used anywhere.
+
+| Layer | What it creates | State |
+|---|---|---|
+| `bootstrap/` | S3 bucket for Terraform state (versioned, encrypted, TLS-only, native locking) | `s3://<bucket>/bootstrap/terraform.tfstate` |
+
+```bash
+cd infra/terraform/bootstrap
+terraform init
+terraform plan
+```
+
 ## Decisions
 
 - [001: In-memory storage behind a repository interface](docs/decisions/001-repository-interface.md)
+- [002: Terraform state bootstrap and locking](docs/decisions/002-terraform-state-bootstrap.md)
