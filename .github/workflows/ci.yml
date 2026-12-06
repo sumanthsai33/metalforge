@@ -60,12 +60,13 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "0"
-      # Warn-only for now (soft_fail), same reason.
-      - name: Checkov Dockerfile and Terraform scan
+      # Warn-only for now (soft_fail), same reason. "all" because a comma list is rejected by
+      # Checkov; it also covers the workflow files and hardcoded secrets.
+      - name: Checkov scan
         uses: bridgecrewio/checkov-action@99bb2caf247dfd9f03cf984373bc6043d4e32ebf # v12.1347.0
         with:
           directory: .
-          framework: dockerfile,terraform
+          framework: all
           soft_fail: true
 
   push:
