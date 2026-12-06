@@ -4,16 +4,24 @@ Cloud-native bare-metal fleet manager on AWS, with a read-only AI operations age
 Servers are declared as desired state, then provisioned, registered, health-checked and recreated.
 A portfolio project that uses EC2 in place of physical hardware; all data is invented.
 
-**Status:** Phase 1 complete. The inventory API works locally and in a container, with in-memory
-storage (data is lost on restart, run one instance only). Nothing is deployed to AWS yet.
+**Status:** Phases 1 and 2 complete. The inventory API works locally and in a container, with
+in-memory storage (data is lost on restart, run one instance only). Every push to `main` is
+linted, tested, scanned and pushed to ECR by CI. Nothing runs on AWS yet.
 
 | Phase 1 measure | Value |
 |---|---|
 | Tests | 21 passing, about 0.4 s |
-| Container image | 223 MB, runs as non-root `10001:10001` |
+| Container image | 226 MB (223 MB before security hardening), runs as non-root `10001:10001` |
 | `docker run` to `healthy` | 1.7 s (31 s before tuning the HEALTHCHECK start interval) |
 
-Proof: [docs/demo-phase1.md](docs/demo-phase1.md) has the commands and real output.
+| Phase 2 measure | Value |
+|---|---|
+| Pipeline | lint and test 13 s, build and scan 1 m, push to ECR 25 s (about 1 m 25 s end to end) |
+| Fixable HIGH/CRITICAL CVEs in the image (Trivy) | 12 before, 0 after |
+| Static AWS keys in GitHub or the repo | 0 (OIDC) |
+
+Proof: [docs/demo-phase1.md](docs/demo-phase1.md) and [docs/demo-phase2.md](docs/demo-phase2.md)
+have the commands, real output and failure modes.
 
 ## Run
 
@@ -65,7 +73,7 @@ docker run --rm -p 8000:8000 metalforge-api:dev
 | Job | Does | Blocks the build? |
 |---|---|---|
 | `test` | ruff lint, ruff format check, pytest | yes |
-| `scan` | builds the image, then Trivy (HIGH/CRITICAL CVEs that have a fix) and Checkov (Dockerfile, Terraform, workflows, secrets) | yes; accepted Checkov exceptions are `checkov:skip` comments with a reason ([decision 004](docs/decisions/004-scanner-policy-and-image-hardening.md)) |
+| `scan` | builds the image, then Trivy (HIGH/CRITICAL CVEs that have a fix) and Checkov 3.4.14 from pip (Dockerfile, Terraform, workflows, secrets) | yes; accepted Checkov exceptions are `checkov:skip` comments with a reason ([decision 004](docs/decisions/004-scanner-policy-and-image-hardening.md)) |
 | `push` | on `main` only: assumes an AWS role via OIDC, pushes the image to ECR tagged with the commit SHA | yes |
 
 No AWS access keys exist anywhere: the push job trades a short-lived GitHub token for temporary
