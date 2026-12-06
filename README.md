@@ -65,7 +65,7 @@ docker run --rm -p 8000:8000 metalforge-api:dev
 | Job | Does | Blocks the build? |
 |---|---|---|
 | `test` | ruff lint, ruff format check, pytest | yes |
-| `scan` | builds the image, then Trivy (image CVEs) and Checkov (Dockerfile, Terraform) | not yet: warn-only until the first findings are reviewed |
+| `scan` | builds the image, then Trivy (image CVEs) and Checkov (Dockerfile, Terraform, workflows, secrets) | not yet: warn-only until the first findings are reviewed |
 | `push` | on `main` only: assumes an AWS role via OIDC, pushes the image to ECR tagged with the commit SHA | yes |
 
 No AWS access keys exist anywhere: the push job trades a short-lived GitHub token for temporary
