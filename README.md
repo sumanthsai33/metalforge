@@ -66,6 +66,7 @@ Terraform lives in `infra/terraform/`, one directory per layer. Authenticate wit
 | Layer | What it creates | State |
 |---|---|---|
 | `bootstrap/` | S3 bucket for Terraform state (versioned, encrypted, TLS-only, native locking) | `s3://<bucket>/bootstrap/terraform.tfstate` |
+| `ecr-oidc/` | ECR repository, GitHub OIDC provider, push-only IAM role for CI | `s3://<bucket>/ecr-oidc/terraform.tfstate` |
 
 ```bash
 cd infra/terraform/bootstrap
@@ -77,3 +78,4 @@ terraform plan
 
 - [001: In-memory storage behind a repository interface](docs/decisions/001-repository-interface.md)
 - [002: Terraform state bootstrap and locking](docs/decisions/002-terraform-state-bootstrap.md)
+- [003: GitHub OIDC for pushing images to ECR](docs/decisions/003-github-oidc-for-ecr-push.md)
