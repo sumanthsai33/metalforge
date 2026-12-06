@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+crash.log
+
+# Secrets and artifacts
+.env
+.env.*
+*.pem
+*.zip
+
+# Local assistant instructions
+CLAUDE.md
