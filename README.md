@@ -1,1 +1,63 @@
-# metalforge
+# MetalForge
+
+Cloud-native bare-metal fleet manager on AWS, with a read-only AI operations agent.
+Servers are declared as desired state, then provisioned, registered, health-checked and recreated.
+A portfolio project that uses EC2 in place of physical hardware; all data is invented.
+
+**Status:** Phase 1 complete. The inventory API works locally and in a container, with in-memory
+storage (data is lost on restart, run one instance only). Nothing is deployed to AWS yet.
+
+| Phase 1 measure | Value |
+|---|---|
+| Tests | 21 passing, about 0.4 s |
+| Container image | 223 MB, runs as non-root `10001:10001` |
+| `docker run` to `healthy` | 1.7 s (31 s before tuning the HEALTHCHECK start interval) |
+
+Proof: [docs/demo-phase1.md](docs/demo-phase1.md) has the commands and real output.
+
+## Run
+
+Needs Python 3.14 with venv support (Debian/Ubuntu: `sudo apt install python3.14-venv`).
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn app.main:app --port 8000 --no-access-log
+```
+
+In another terminal:
+
+```bash
+curl -H 'content-type: application/json' -d '{"name":"node-01","cores":4}' localhost:8000/servers
+curl localhost:8000/servers
+```
+
+| Method and path | Purpose |
+|---|---|
+| `POST /servers` | create (201, 409 if it exists) |
+| `GET /servers` | list |
+| `GET /servers/{name}` | read one (404 if missing) |
+| `PATCH /servers/{name}` | partial update |
+| `DELETE /servers/{name}` | delete (204) |
+| `GET /health`, `GET /metrics` | health check, Prometheus metrics |
+
+Interactive API docs: http://localhost:8000/docs
+
+## Test and lint
+
+```bash
+.venv/bin/pytest
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+```
+
+## Docker
+
+```bash
+docker build -t metalforge-api:dev .
+docker run --rm -p 8000:8000 metalforge-api:dev
+```
+
+## Decisions
+
+- [001: In-memory storage behind a repository interface](docs/decisions/001-repository-interface.md)
