@@ -65,7 +65,7 @@ docker run --rm -p 8000:8000 metalforge-api:dev
 | Job | Does | Blocks the build? |
 |---|---|---|
 | `test` | ruff lint, ruff format check, pytest | yes |
-| `scan` | builds the image, then Trivy (image CVEs) and Checkov (Dockerfile, Terraform, workflows, secrets) | not yet: warn-only until the first findings are reviewed |
+| `scan` | builds the image, then Trivy (HIGH/CRITICAL CVEs that have a fix) and Checkov (Dockerfile, Terraform, workflows, secrets) | yes; accepted Checkov exceptions are `checkov:skip` comments with a reason ([decision 004](docs/decisions/004-scanner-policy-and-image-hardening.md)) |
 | `push` | on `main` only: assumes an AWS role via OIDC, pushes the image to ECR tagged with the commit SHA | yes |
 
 No AWS access keys exist anywhere: the push job trades a short-lived GitHub token for temporary
@@ -93,3 +93,4 @@ terraform plan
 - [001: In-memory storage behind a repository interface](docs/decisions/001-repository-interface.md)
 - [002: Terraform state bootstrap and locking](docs/decisions/002-terraform-state-bootstrap.md)
 - [003: GitHub OIDC for pushing images to ECR](docs/decisions/003-github-oidc-for-ecr-push.md)
+- [004: Scanner policy and image hardening](docs/decisions/004-scanner-policy-and-image-hardening.md)
