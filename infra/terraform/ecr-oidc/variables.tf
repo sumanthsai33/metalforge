@@ -34,6 +34,18 @@ variable "github_repo" {
   default     = "metalforge"
 }
 
+variable "github_owner_id" {
+  description = "Numeric GitHub ID of the owner. GitHub puts it in the OIDC sub claim (owner@id), so it must match exactly."
+  type        = string
+  default     = "96521315"
+}
+
+variable "github_repo_id" {
+  description = "Numeric GitHub ID of the repository, as it appears in the OIDC sub claim (repo@id)."
+  type        = string
+  default     = "1483679759"
+}
+
 variable "github_branch" {
   description = "Only workflow runs on this branch may assume the push role."
   type        = string

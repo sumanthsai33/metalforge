@@ -24,7 +24,9 @@ data "aws_iam_policy_document" "github_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/${var.github_branch}"]
+      # GitHub's sub claim embeds the permanent numeric IDs: repo:<owner>@<id>/<repo>@<id>:ref:...
+      # The IDs survive renames, so a recreated repo with the same name cannot assume this role.
+      values = ["repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}:ref:refs/heads/${var.github_branch}"]
     }
   }
 }
@@ -50,6 +52,7 @@ data "aws_iam_policy_document" "ecr_push" {
     sid = "PushToApiRepository"
     actions = [
       "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage", # BuildKit reads the manifest while pushing; found by a failed CI run
       "ecr:InitiateLayerUpload",
       "ecr:UploadLayerPart",
       "ecr:CompleteLayerUpload",
