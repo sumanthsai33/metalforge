@@ -52,22 +52,22 @@ jobs:
           tags: metalforge-api:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Warn-only for now (exit-code 0): read the first findings, then make it blocking.
+      # Blocking: fails the build on any HIGH or CRITICAL vulnerability that already has a fix.
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: metalforge-api:${{ github.sha }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "0"
-      # Warn-only for now (soft_fail), same reason. "all" because a comma list is rejected by
-      # Checkov; it also covers the workflow files and hardcoded secrets.
+          exit-code: "1"
+      # Blocking: accepted exceptions are written next to the code as checkov:skip with a reason.
+      # "all" because a comma list is rejected by Checkov; it also covers workflows and secrets.
       - name: Checkov scan
         uses: bridgecrewio/checkov-action@99bb2caf247dfd9f03cf984373bc6043d4e32ebf # v12.1347.0
         with:
           directory: .
           framework: all
-          soft_fail: true
+          soft_fail: false
 
   push:
     name: push to ECR
