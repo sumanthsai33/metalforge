@@ -1,9 +1,20 @@
 FROM python:3.14-slim AS build
 COPY requirements.txt .
-RUN python -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirements.txt
+# pip is removed from the venv once the dependencies are installed: nothing needs it at runtime.
+RUN python -m venv /venv \
+    && /venv/bin/pip install --no-cache-dir -r requirements.txt \
+    && /venv/bin/pip uninstall -y pip
 
 FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1
+# Upgrade only the packages with a known fixed HIGH CVE (the base image lags Debian's security
+# updates), then remove pip, whose bundled libraries carry findings and are not used at runtime.
+# Drop the --only-upgrade line once the base image ships openssl >= 3.5.10 and libzstd1 deb13u1.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        openssl libssl3t64 openssl-provider-legacy libzstd1 \
+    && python -m pip uninstall -y pip \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY --from=build /venv /venv
 COPY app/ app/
