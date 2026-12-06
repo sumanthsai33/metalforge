@@ -58,6 +58,20 @@ docker build -t metalforge-api:dev .
 docker run --rm -p 8000:8000 metalforge-api:dev
 ```
 
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request to `main`:
+
+| Job | Does | Blocks the build? |
+|---|---|---|
+| `test` | ruff lint, ruff format check, pytest | yes |
+| `scan` | builds the image, then Trivy (image CVEs) and Checkov (Dockerfile, Terraform) | not yet: warn-only until the first findings are reviewed |
+| `push` | on `main` only: assumes an AWS role via OIDC, pushes the image to ECR tagged with the commit SHA | yes |
+
+No AWS access keys exist anywhere: the push job trades a short-lived GitHub token for temporary
+credentials ([decision 003](docs/decisions/003-github-oidc-for-ecr-push.md)). Actions are pinned
+to commit SHAs.
+
 ## Infrastructure
 
 Terraform lives in `infra/terraform/`, one directory per layer. Authenticate with IAM Identity Center
