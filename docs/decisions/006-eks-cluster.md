@@ -21,6 +21,9 @@ each session.
 - Pod Identity for pod credentials. IMDSv2 required with hop limit 1, so pods cannot use the node role.
 - Secrets encrypted with a KMS key (rotation on). All five control-plane log types, 7 days.
 - Public API endpoint limited to one /32 from a git-ignored `terraform.tfvars`; private endpoint on.
+- NetworkPolicy enforcement on in the VPC CNI (`enableNetworkPolicy`); the API namespace is
+  default-deny, with only the ALB subnets allowed in on port 8000. Images pinned by digest; no CPU
+  limits on purpose (throttling), memory limits set.
 - Add-ons managed by Terraform at EKS's default version for 1.37; CNI and kube-proxy before nodes,
   CoreDNS after.
 

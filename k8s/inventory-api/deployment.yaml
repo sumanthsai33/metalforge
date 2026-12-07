@@ -5,6 +5,9 @@ metadata:
   namespace: inventory
   labels:
     app: inventory-api
+  annotations:
+    checkov.io/skip1: CKV_K8S_15=Image is pinned by digest in an immutable ECR repo; Always would only make pod starts depend on ECR.
+    checkov.io/skip2: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling; a CPU request and a memory limit are set.
 spec:
   # Two replicas: one can be lost (Spot reclaim, node upgrade) without downtime.
   # Storage is still in memory, so each replica has its own data until RDS is wired in.
@@ -34,8 +37,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: api
-          # Tag = the commit SHA that CI built and scanned. Immutable in ECR.
-          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:7217380df2e3698101ff2bfe84df242db16b51a2
+          # Tag = the commit SHA that CI built and scanned; the digest pins the exact bytes.
+          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:7217380df2e3698101ff2bfe84df242db16b51a2@sha256:ce232bcd4fee04dce7ea1d3fe8ca40c64be06699459cf59029a7fdd433a73020
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8000

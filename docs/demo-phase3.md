@@ -43,6 +43,11 @@ Security checks:
 | Load Balancer Controller credentials | env has `AWS_CONTAINER_CREDENTIALS_FULL_URI`: Pod Identity, not the node role |
 | IMDSv2 token request from a pod | `BLOCKED: TimeoutError` (hop limit 1) |
 | API namespace | Pod Security `restricted` enforced; pods run as 10001, read-only root, no capabilities |
+| Image | pinned as `tag@sha256:ce232bcd…`, the exact bytes CI scanned |
+| NetworkPolicy: pod in another namespace to API pod :8000 | `BLOCKED (TimeoutError)`; same pod to `1.1.1.1:443` `CONNECTED` (control) |
+| NetworkPolicy: API pod to `1.1.1.1:443` | `BLOCKED (TimeoutError)` (egress denied) |
+| NetworkPolicy: ALB to API pods | both targets `healthy`, `/health` returns `{"status":"ok"}` (128 s from Ingress to serving) |
+| Checkov, whole repo | Kubernetes 92/0 (2 skips), Dockerfile 48/0, Terraform 176/0 (13 skips) |
 | `terraform plan` after apply, both layers | no changes |
 
 ## The API through the ALB

@@ -1,0 +1,24 @@
+# Enforced by the VPC CNI network policy agent (enableNetworkPolicy on the vpc-cni add-on).
+# Default deny in both directions; the only allowed traffic is the ALB reaching the API port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: inventory-api
+  namespace: inventory
+spec:
+  podSelector:
+    matchLabels:
+      app: inventory-api
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        # The ALB's network interfaces live in the public subnets (network layer).
+        - ipBlock:
+            cidr: 10.20.100.0/24
+        - ipBlock:
+            cidr: 10.20.101.0/24
+      ports:
+        - protocol: TCP
+          port: 8000
+  # No egress rules: the API calls nothing (no DNS, no AWS) until it gets a database.
+  egress: []

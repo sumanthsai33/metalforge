@@ -22,6 +22,9 @@ resource "aws_eks_addon" "before_nodes" {
   addon_version               = data.aws_eks_addon_version.this[each.key].version
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
+
+  # Turn on NetworkPolicy enforcement in the VPC CNI. Without it, NetworkPolicy objects are ignored.
+  configuration_values = each.key == "vpc-cni" ? jsonencode({ enableNetworkPolicy = "true" }) : null
 }
 
 # CoreDNS is a Deployment: it needs nodes to run on, or the add-on never becomes healthy.
