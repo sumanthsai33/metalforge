@@ -1,0 +1,24 @@
+output "endpoint" {
+  description = "Host name of the PostgreSQL instance (resolves to a private IP only)."
+  value       = aws_db_instance.main.address
+}
+
+output "port" {
+  description = "PostgreSQL port."
+  value       = aws_db_instance.main.port
+}
+
+output "database_name" {
+  description = "Database created at launch."
+  value       = aws_db_instance.main.db_name
+}
+
+output "master_secret_arn" {
+  description = "Secrets Manager secret holding the generated admin password."
+  value       = aws_db_instance.main.master_user_secret[0].secret_arn
+}
+
+output "security_group_id" {
+  description = "Security group of the database; later layers add rules here, never 0.0.0.0/0."
+  value       = aws_security_group.rds.id
+}

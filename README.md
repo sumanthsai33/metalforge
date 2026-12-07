@@ -4,9 +4,10 @@ Cloud-native bare-metal fleet manager on AWS, with a read-only AI operations age
 Servers are declared as desired state, then provisioned, registered, health-checked and recreated.
 A portfolio project that uses EC2 in place of physical hardware; all data is invented.
 
-**Status:** Phases 1 and 2 complete. The inventory API works locally and in a container, with
-in-memory storage (data is lost on restart, run one instance only). Every push to `main` is
-linted, tested, scanned and pushed to ECR by CI. Nothing runs on AWS yet.
+**Status:** Phases 1 to 3 complete. Every push to `main` is linted, tested, scanned and pushed to
+ECR by CI. Terraform builds the VPC, an EKS cluster and a private PostgreSQL instance; the API runs
+on EKS behind an ALB. The API still stores data in memory (each replica has its own copy); moving it
+to PostgreSQL is a later phase. AWS resources are created per session and destroyed after.
 
 | Phase 1 measure | Value |
 |---|---|
@@ -20,8 +21,15 @@ linted, tested, scanned and pushed to ECR by CI. Nothing runs on AWS yet.
 | Fixable HIGH/CRITICAL CVEs in the image (Trivy) | 12 before, 0 after |
 | Static AWS keys in GitHub or the repo | 0 (OIDC) |
 
-Proof: [docs/demo-phase1.md](docs/demo-phase1.md) and [docs/demo-phase2.md](docs/demo-phase2.md)
-have the commands, real output and failure modes.
+| Phase 3 measure | Value |
+|---|---|
+| Apply time | network 79 s, EKS 12 min 3 s, RDS 10 min 25 s |
+| Ingress to ALB serving `200` | about 2 min 15 s |
+| Running cost while up | about 0.23 USD/hour (2 Spot nodes instead of on-demand: about 0.06 USD/hour less) |
+| Checkov | Terraform 0 failed, Kubernetes 0 failed; every skip has a written reason |
+
+Proof: [docs/demo-phase1.md](docs/demo-phase1.md), [docs/demo-phase2.md](docs/demo-phase2.md) and
+[docs/demo-phase3.md](docs/demo-phase3.md) have the commands, real output and failure modes.
 
 ## Run
 
@@ -91,6 +99,7 @@ Terraform lives in `infra/terraform/`, one directory per layer. Authenticate wit
 | `ecr-oidc/` | ECR repository, GitHub OIDC provider, push-only IAM role for CI | `s3://<bucket>/ecr-oidc/terraform.tfstate` |
 | `network/` | VPC over 2 AZs, public/private/database subnets, one NAT gateway, S3 endpoint, flow logs. **Billed hourly (NAT): destroy after use** | `s3://<bucket>/network/terraform.tfstate` |
 | `eks/` | EKS 1.37, 2 Spot nodes, KMS-encrypted Secrets, access entries, Pod Identity role for the Load Balancer Controller. **Billed hourly: destroy after use** | `s3://<bucket>/eks/terraform.tfstate` |
+| `data/` | PostgreSQL 18.7 on `db.t4g.micro`, private, TLS only, password generated into Secrets Manager, reachable from EKS only. **Billed hourly: destroy after use** | `s3://<bucket>/data/terraform.tfstate` |
 
 ```bash
 cd infra/terraform/bootstrap
@@ -98,7 +107,8 @@ terraform init
 terraform plan
 ```
 
-Apply order is `network`, then `eks`; destroy in reverse. The `eks` layer needs a git-ignored
+Apply order is `network`, `eks`, `data`; destroy in reverse, after deleting any Ingress (its ALB
+would block VPC deletion). The `eks` layer needs a git-ignored
 `terraform.tfvars` with `public_access_cidrs = ["<your IP>/32"]`. After apply:
 
 ```bash
@@ -118,3 +128,4 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 - [004: Scanner policy and image hardening](docs/decisions/004-scanner-policy-and-image-hardening.md)
 - [005: Network layout](docs/decisions/005-network-layout.md)
 - [006: EKS cluster design](docs/decisions/006-eks-cluster.md)
+- [007: RDS PostgreSQL for the inventory](docs/decisions/007-rds-postgres.md)

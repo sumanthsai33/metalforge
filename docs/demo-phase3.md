@@ -9,6 +9,7 @@ where they are not already public in the repo.
 |---|---|
 | `network` apply (25 resources; NAT gateway alone 63 s) | 79 s |
 | `eks` apply (22 resources; cluster 9 min 14 s, node group 2 min 9 s) | 12 min 3 s |
+| `data` apply (6 resources; RDS instance) | 10 min 25 s |
 | API rollout, 2 replicas, image pulled from ECR | under 10 s |
 | Ingress applied to ALB hostname assigned | 6 s |
 | Ingress applied to ALB serving `200` on `/health` | 135 s |
@@ -68,6 +69,32 @@ Target health: `10.20.3.215 ap-south-1a healthy`, `10.20.26.183 ap-south-1b heal
 each replica has its own in-memory store. With one instance (Phase 1) the answer was `409`. Shared
 state needs a database: this is why the `data` layer (RDS) comes next.
 
+## Database (RDS PostgreSQL)
+
+Created in 10 min 25 s (6 resources). Tested from a client pod in the cluster; the password went
+from Secrets Manager into a temporary Kubernetes Secret, deleted right after the test.
+
+```console
+$ psql "sslmode=require" -Atc "select version();" -c "select 'ssl=' || ssl || ' ' || version || ' ' || cipher from pg_stat_ssl where pid = pg_backend_pid();"
+PostgreSQL 18.7 on aarch64-unknown-linux-gnu, compiled by aarch64-unknown-linux-gnu-gcc (GCC) 12.4.0, 64-bit
+ssl=true TLSv1.3 TLS_AES_256_GCM_SHA384
+
+$ psql "sslmode=disable" -Atc "select 1"
+psql: error: connection to server at "<rds-endpoint>" (10.20.200.234), port 5432 failed: FATAL:  no pg_hba.conf entry for host "10.20.14.199", user "metalforge_admin", database "inventory", no encryption
+```
+
+| Check | Result |
+|---|---|
+| Endpoint address | `10.20.200.234`, in a database subnet (no internet route) |
+| `PubliclyAccessible`, `StorageEncrypted` | `False`, `True` |
+| Inbound rule | TCP 5432 from the EKS cluster security group only |
+| TCP 5432 from the laptop | blocked |
+| Password in Terraform code or state | none (`manage_master_user_password`) |
+
+**Finding:** the first drift check after apply showed a change to `rds.force_ssl`. AWS records this
+static parameter as `pending-reboot`, Terraform defaulted to `immediate`. The value was `1` on both
+sides and the group was `in-sync`; declaring `apply_method = "pending-reboot"` removed the diff.
+
 ## Failure modes
 
 | Component | If it breaks | Recovery |
@@ -76,4 +103,6 @@ state needs a database: this is why the `data` layer (RDS) comes next.
 | A Spot node is reclaimed | its pods are rescheduled on the other node; the node group starts a replacement | 2 replicas spread over AZs; `ON_DEMAND` for demos |
 | One API replica dies | readiness probe fails, the ALB stops sending to it, liveness restarts it | automatic |
 | Home IP changes | `kubectl` and the ALB both refuse the new IP | update `terraform.tfvars`, apply, re-apply the Ingress |
+| RDS instance or its AZ fails | single-AZ: the database is down until restored from the 1-day backups | Multi-AZ in production (standby in the other AZ) |
+| Non-TLS client | refused by `rds.force_ssl` | connect with `sslmode=require` or stricter |
 | Ingress left behind before `terraform destroy` | the ALB and its security groups block VPC deletion | delete Ingresses first, then `eks`, then `network` |
