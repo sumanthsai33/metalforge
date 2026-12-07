@@ -89,6 +89,7 @@ Terraform lives in `infra/terraform/`, one directory per layer. Authenticate wit
 |---|---|---|
 | `bootstrap/` | S3 bucket for Terraform state (versioned, encrypted, TLS-only, native locking) | `s3://<bucket>/bootstrap/terraform.tfstate` |
 | `ecr-oidc/` | ECR repository, GitHub OIDC provider, push-only IAM role for CI | `s3://<bucket>/ecr-oidc/terraform.tfstate` |
+| `network/` | VPC over 2 AZs, public/private/database subnets, one NAT gateway, S3 endpoint, flow logs. **Billed hourly (NAT): destroy after use** | `s3://<bucket>/network/terraform.tfstate` |
 
 ```bash
 cd infra/terraform/bootstrap
@@ -102,3 +103,4 @@ terraform plan
 - [002: Terraform state bootstrap and locking](docs/decisions/002-terraform-state-bootstrap.md)
 - [003: GitHub OIDC for pushing images to ECR](docs/decisions/003-github-oidc-for-ecr-push.md)
 - [004: Scanner policy and image hardening](docs/decisions/004-scanner-policy-and-image-hardening.md)
+- [005: Network layout](docs/decisions/005-network-layout.md)
