@@ -1,0 +1,29 @@
+# The AWS Load Balancer Controller turns this Ingress into an internet-facing ALB.
+# The API has no authentication yet, so the ALB only accepts the caller's own IP.
+# ${ALLOWED_CIDR} is filled in at apply time so no IP is committed:
+#   ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" envsubst < ingress.yaml | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: inventory-api
+  namespace: inventory
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # Register pod IPs directly (VPC CNI), skipping a NodePort hop.
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/inbound-cidrs: ${ALLOWED_CIDR}
+    alb.ingress.kubernetes.io/load-balancer-name: metalforge-alb-inventory
+    alb.ingress.kubernetes.io/tags: Project=metalforge,Env=dev,ManagedBy=aws-load-balancer-controller
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: inventory-api
+                port:
+                  name: http

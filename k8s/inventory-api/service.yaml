@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-api
+  namespace: inventory
+spec:
+  type: ClusterIP # reachable only inside the cluster; the ALB sends traffic straight to pod IPs
+  selector:
+    app: inventory-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
