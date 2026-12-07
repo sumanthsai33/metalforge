@@ -27,3 +27,8 @@ output "vpc_id" {
   description = "VPC the cluster runs in, needed by the Load Balancer Controller (IMDS is closed to pods)."
   value       = local.network.vpc_id
 }
+
+output "cluster_security_group_id" {
+  description = "Security group EKS attaches to the control plane and managed nodes; the data layer allows it into RDS."
+  value       = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+}

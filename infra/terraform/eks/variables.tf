@@ -38,9 +38,14 @@ variable "public_access_cidrs" {
   description = "Addresses allowed to reach the public Kubernetes API endpoint. Set in terraform.tfvars (git-ignored), e.g. your own IP as a /32."
   type        = list(string)
 
+  # Fail closed: 198.51.100.0/24 is reserved for documentation (RFC 5737) and is used by nobody,
+  # so a missing terraform.tfvars locks everyone out instead of opening the API.
+  default = ["198.51.100.0/24"]
+
   validation {
-    condition     = !contains(var.public_access_cidrs, "0.0.0.0/0")
-    error_message = "The Kubernetes API must not be open to the whole internet."
+    # AWS treats an empty list as 0.0.0.0/0, so both are refused.
+    condition     = length(var.public_access_cidrs) > 0 && !contains(var.public_access_cidrs, "0.0.0.0/0")
+    error_message = "The Kubernetes API must not be open to the whole internet (an empty list means 0.0.0.0/0)."
   }
 }
 
