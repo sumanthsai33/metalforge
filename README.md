@@ -90,11 +90,24 @@ Terraform lives in `infra/terraform/`, one directory per layer. Authenticate wit
 | `bootstrap/` | S3 bucket for Terraform state (versioned, encrypted, TLS-only, native locking) | `s3://<bucket>/bootstrap/terraform.tfstate` |
 | `ecr-oidc/` | ECR repository, GitHub OIDC provider, push-only IAM role for CI | `s3://<bucket>/ecr-oidc/terraform.tfstate` |
 | `network/` | VPC over 2 AZs, public/private/database subnets, one NAT gateway, S3 endpoint, flow logs. **Billed hourly (NAT): destroy after use** | `s3://<bucket>/network/terraform.tfstate` |
+| `eks/` | EKS 1.37, 2 Spot nodes, KMS-encrypted Secrets, access entries, Pod Identity role for the Load Balancer Controller. **Billed hourly: destroy after use** | `s3://<bucket>/eks/terraform.tfstate` |
 
 ```bash
 cd infra/terraform/bootstrap
 terraform init
 terraform plan
+```
+
+Apply order is `network`, then `eks`; destroy in reverse. The `eks` layer needs a git-ignored
+`terraform.tfvars` with `public_access_cidrs = ["<your IP>/32"]`. After apply:
+
+```bash
+aws eks update-kubeconfig --name metalforge-eks-main --region ap-south-1 --profile metalforge
+helm repo add eks https://aws.github.io/eks-charts
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --version 3.7.1 \
+  -n kube-system --set clusterName=metalforge-eks-main --set region=ap-south-1 \
+  --set vpcId=$(terraform -chdir=infra/terraform/eks output -raw vpc_id) \
+  --set serviceAccount.name=aws-load-balancer-controller
 ```
 
 ## Decisions
@@ -104,3 +117,4 @@ terraform plan
 - [003: GitHub OIDC for pushing images to ECR](docs/decisions/003-github-oidc-for-ecr-push.md)
 - [004: Scanner policy and image hardening](docs/decisions/004-scanner-policy-and-image-hardening.md)
 - [005: Network layout](docs/decisions/005-network-layout.md)
+- [006: EKS cluster design](docs/decisions/006-eks-cluster.md)
