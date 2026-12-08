@@ -22,3 +22,13 @@ output "security_group_id" {
   description = "Security group of the database; later layers add rules here, never 0.0.0.0/0."
   value       = aws_security_group.rds.id
 }
+
+output "resource_id" {
+  description = "Instance resource ID (db-...), the part of rds-db:connect ARNs that names this database."
+  value       = aws_db_instance.main.resource_id
+}
+
+output "workload_role_arns" {
+  description = "Pod Identity role per inventory workload (db-bootstrap, migrator, api)."
+  value       = { for k, r in aws_iam_role.workload : k => r.arn }
+}

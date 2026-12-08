@@ -69,3 +69,21 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "k8s_namespace" {
+  description = "Kubernetes namespace of the inventory workloads that receive database access."
+  type        = string
+  default     = "inventory"
+}
+
+variable "app_db_user" {
+  description = "PostgreSQL role the API logs in as with an IAM token (created by app/db_bootstrap.py)."
+  type        = string
+  default     = "inventory_app"
+}
+
+variable "migrator_db_user" {
+  description = "PostgreSQL role the migration Job logs in as with an IAM token (created by app/db_bootstrap.py)."
+  type        = string
+  default     = "inventory_migrator"
+}
