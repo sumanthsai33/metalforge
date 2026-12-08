@@ -1,4 +1,4 @@
-# The database Jobs (jobs/): no inbound traffic at all, the same outbound paths as the API,
+# The database Jobs (jobs/): no inbound traffic at all (Ingress listed with no rules), the same outbound paths as the API,
 # and for the bootstrap Job only, HTTPS to reach Secrets Manager through the NAT gateway.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -10,7 +10,6 @@ spec:
     matchLabels:
       app: inventory-db-job
   policyTypes: ["Ingress", "Egress"]
-  ingress: []
   egress:
     - to:
         - ipBlock: { cidr: 10.20.200.0/24 }

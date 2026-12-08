@@ -29,8 +29,16 @@ AWS resources are created per session and destroyed after.
 | Running cost while up | about 0.23 USD/hour (2 Spot nodes instead of on-demand: about 0.06 USD/hour less) |
 | Checkov | Terraform 0 failed, Kubernetes 0 failed; every skip has a written reason |
 
-Proof: [docs/demo-phase1.md](docs/demo-phase1.md), [docs/demo-phase2.md](docs/demo-phase2.md) and
-[docs/demo-phase3.md](docs/demo-phase3.md) have the commands, real output and failure modes.
+| PostgreSQL on EKS measure | Value |
+|---|---|
+| Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` (Phase 3 in-memory: 2 × `201`) |
+| Bootstrap Job / migrate Job / pods ready after migration | 5 s / 10 s / 1 s, 0 restarts |
+| Database reboot to API fully serving again | 29 s, no human action, 0 restarts |
+| Passwords stored for the API or migrations | 0 (IAM tokens through Pod Identity) |
+
+Proof: [docs/demo-phase1.md](docs/demo-phase1.md), [docs/demo-phase2.md](docs/demo-phase2.md),
+[docs/demo-phase3.md](docs/demo-phase3.md) and [docs/demo-postgres-eks.md](docs/demo-postgres-eks.md)
+have the commands, real output and failure modes.
 
 ## Run
 
