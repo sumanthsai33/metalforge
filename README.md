@@ -68,7 +68,7 @@ curl localhost:8000/servers
 | `PATCH /servers/{name}` | partial update |
 | `DELETE /servers/{name}` | delete (204) |
 | `GET /health` | liveness: the process is up (never checks the database) |
-| `GET /ready` | readiness: 503 when the database is unreachable |
+| `GET /ready` | readiness: 503 when the database is unreachable or not yet migrated |
 | `GET /metrics` | Prometheus metrics |
 
 Interactive API docs: http://localhost:8000/docs
@@ -81,7 +81,7 @@ Interactive API docs: http://localhost:8000/docs
 .venv/bin/ruff format --check .
 ```
 
-49 tests, about 4 s. Docker must be running: each API test runs against both in-memory storage and a
+59 tests, about 4 s. Docker must be running: each API test runs against both in-memory storage and a
 throwaway PostgreSQL 18 (testcontainers) that is built by the real Alembic migrations.
 
 ## Docker
@@ -98,7 +98,7 @@ docker run --rm -p 8000:8000 metalforge-api:dev
 | Job | Does | Blocks the build? |
 |---|---|---|
 | `test` | ruff lint, ruff format check, pytest | yes |
-| `scan` | builds the image, then Trivy (HIGH/CRITICAL CVEs that have a fix) and Checkov 3.4.14 from pip (Dockerfile, Terraform, workflows, secrets) | yes; accepted Checkov exceptions are `checkov:skip` comments with a reason ([decision 004](docs/decisions/004-scanner-policy-and-image-hardening.md)) |
+| `scan` | builds the image, then Trivy (HIGH/CRITICAL CVEs that have a fix) and Checkov 3.4.14 from pip (Dockerfile, Terraform, Kubernetes, the rendered Kustomize bundles, workflows, secrets) | yes; accepted Checkov exceptions are `checkov:skip` comments with a reason ([decision 004](docs/decisions/004-scanner-policy-and-image-hardening.md)) |
 | `push` | on `main` only: assumes an AWS role via OIDC, pushes the image to ECR tagged with the commit SHA | yes |
 
 No AWS access keys exist anywhere: the push job trades a short-lived GitHub token for temporary
@@ -137,6 +137,40 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
   --set serviceAccount.name=aws-load-balancer-controller
 ```
 
+## Deploy the API to EKS
+
+The API logs in to PostgreSQL with short-lived IAM tokens through EKS Pod Identity, as a
+least-privilege user; no password is stored anywhere ([decision 009](docs/decisions/009-database-identities-and-iam-login.md)).
+After the `data` layer is applied:
+
+```bash
+# 1. Database settings for this environment (git-ignored; none of them is a secret)
+cp k8s/inventory-api/db.env.example k8s/inventory-api/db.env   # then fill it as the file shows
+
+# 2. Namespace, service accounts, API and NetworkPolicies. Pods stay unready (/ready = 503)
+#    until steps 3 and 4 have run: there are no roles or tables yet.
+kubectl apply -k k8s/inventory-api
+
+# 3. Once per database: schema and roles (everything in jobs/ except the migrate Job)
+kubectl apply -k k8s/inventory-api/jobs -l 'job!=migrate'
+kubectl -n inventory wait --for=condition=complete job/db-bootstrap --timeout=180s
+
+# 4. On every deploy: migrations, as inventory_migrator
+kubectl apply -k k8s/inventory-api/jobs
+kubectl -n inventory wait --for=condition=complete job/migrate --timeout=180s
+kubectl -n inventory get pods            # API pods turn ready without a restart
+
+# 5. Public entry point, open to your IP only
+ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" \
+  envsubst < k8s/inventory-api/ingress.yaml | kubectl apply -f -
+```
+
+Bootstrap must finish first: until it has run, the `inventory_migrator` login does not exist.
+In Phase 5, Argo CD sync waves enforce this order. Jobs are immutable: to re-run one,
+`kubectl -n inventory delete job migrate` and apply again.
+The image is chosen in one place per bundle: `images:` in both `kustomization.yaml` files
+(tag and digest from the CI push).
+
 ## Decisions
 
 - [001: In-memory storage behind a repository interface](docs/decisions/001-repository-interface.md)
@@ -147,3 +181,4 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 - [006: EKS cluster design](docs/decisions/006-eks-cluster.md)
 - [007: RDS PostgreSQL for the inventory](docs/decisions/007-rds-postgres.md)
 - [008: Database access, migrations and readiness](docs/decisions/008-database-access-and-migrations.md)
+- [009: Database identities and IAM login](docs/decisions/009-database-identities-and-iam-login.md)

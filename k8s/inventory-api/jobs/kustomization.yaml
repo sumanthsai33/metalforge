@@ -1,6 +1,8 @@
 # Database Jobs, run in order after `kubectl apply -k k8s/inventory-api` (see README):
 #   1. db-bootstrap  once per database: schema and least-privilege roles
-#   2. migrate       on every deploy: alembic upgrade head
+#                    kubectl apply -k k8s/inventory-api/jobs -l 'job!=migrate'
+#   2. migrate       on every deploy, after 1 has completed: alembic upgrade head
+#                    kubectl apply -k k8s/inventory-api/jobs
 # Phase 5 turns them into Argo CD PreSync hooks. Jobs are immutable: delete one before re-running it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization

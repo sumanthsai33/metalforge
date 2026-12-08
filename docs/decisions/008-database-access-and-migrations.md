@@ -35,5 +35,6 @@ production teams run FastAPI on Kubernetes, and stay explainable line by line.
 - Image grows from 226 MB to 289 MB (psycopg's bundled libpq, SQLAlchemy, Alembic).
 - Sync access holds a thread per in-flight query; async is the next step if concurrency demands it.
 - Tests need Docker (available locally and on GitHub runners).
-- The database password is still the RDS master password for now; IAM authentication through
-  Pod Identity comes with the deployment step, so the app never holds a password.
+- At the time of this decision the app logged in with the RDS master password. Superseded by
+  [decision 009](009-database-identities-and-iam-login.md): least-privilege roles and IAM tokens,
+  so the app never holds a password.
