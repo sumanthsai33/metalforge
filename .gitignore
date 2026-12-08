@@ -18,6 +18,8 @@ crash.log
 .env
 .env.*
 *.pem
+# Exception: public AWS RDS root CA bundles (certificates only, never keys).
+!certs/rds-*-bundle.pem
 *.zip
 
 # Local assistant instructions

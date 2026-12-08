@@ -14,7 +14,7 @@ from prometheus_client import (
     generate_latest,
 )
 
-from app.db import make_engine
+from app.db import make_engine, rds_iam_token_provider
 from app.logs import configure_logging
 from app.models import Server, ServerUpdate
 from app.repository import (
@@ -32,7 +32,8 @@ logger = logging.getLogger("metalforge.api")
 def repository_from_settings(settings: Settings) -> ServerRepository:
     """PostgreSQL when a database URL is configured, otherwise in-memory."""
     if settings.database_url:
-        engine = make_engine(settings.database_url, settings.db_pool_size)
+        tokens = rds_iam_token_provider() if settings.db_iam_auth else None
+        engine = make_engine(settings.database_url, settings.db_pool_size, tokens)
         return PostgresServerRepository(engine)
     logger.warning("METALFORGE_DATABASE_URL not set: using in-memory storage")
     return InMemoryServerRepository()

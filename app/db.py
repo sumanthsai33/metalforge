@@ -1,5 +1,8 @@
 """Database schema and engine. Alembic migrations are generated from this metadata."""
 
+from collections.abc import Callable
+from typing import Any
+
 from sqlalchemy import (
     CheckConstraint,
     Column,
@@ -10,10 +13,14 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    event,
     func,
 )
 
 from app.models import Power, Status
+
+# Returns a password for (host, port, user). For RDS IAM auth: a signed token valid 15 minutes.
+TokenProvider = Callable[[str, int, str], str]
 
 # Fixed constraint names, so migrations always refer to the same name on every database.
 metadata = MetaData(
@@ -51,11 +58,37 @@ servers = Table(
 )
 
 
-def make_engine(url: str, pool_size: int = 5) -> Engine:
-    return create_engine(
+def make_engine(
+    url: str, pool_size: int = 5, token_provider: TokenProvider | None = None
+) -> Engine:
+    engine = create_engine(
         url,
         pool_size=pool_size,
         max_overflow=0,  # never exceed pool_size, so the connection budget is predictable
         pool_pre_ping=True,  # test a pooled connection before use; survives an RDS restart
         pool_recycle=600,  # reopen connections after 10 min (IAM tokens and failovers)
     )
+    if token_provider is not None:
+        host, port, user = engine.url.host, engine.url.port or 5432, engine.url.username
+        if host is None or user is None:
+            raise ValueError("IAM auth needs a host and a user in the database URL")
+
+        # Runs before every new physical connection, so each one gets a fresh token.
+        # Connections already open are not affected when a token expires.
+        @event.listens_for(engine, "do_connect")
+        def _set_token(dialect: Any, conn_rec: Any, cargs: Any, cparams: dict[str, Any]) -> None:
+            cparams["password"] = token_provider(host, port, user)
+
+    return engine
+
+
+def rds_iam_token_provider() -> TokenProvider:
+    """Signs tokens locally with the pod's AWS credentials; no network call per token."""
+    import boto3  # imported here so local runs without AWS never load it
+
+    client = boto3.client("rds")
+
+    def provide(host: str, port: int, user: str) -> str:
+        return client.generate_db_auth_token(DBHostname=host, Port=port, DBUsername=user)
+
+    return provide

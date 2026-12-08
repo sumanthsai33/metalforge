@@ -4,5 +4,6 @@
 !app/
 !alembic.ini
 !migrations/
+!certs/
 **/__pycache__
 **/*.py[cod]

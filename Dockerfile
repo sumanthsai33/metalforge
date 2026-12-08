@@ -21,6 +21,8 @@ COPY app/ app/
 # Migrations ship in the same image, so the migration Job runs exactly the code it was built with:
 #   docker run <image> /venv/bin/alembic upgrade head
 COPY alembic.ini .
+# AWS RDS root CAs for ap-south-1, so clients can use sslmode=verify-full (certificate and host name).
+COPY certs/rds-ap-south-1-bundle.pem certs/
 COPY migrations/ migrations/
 USER 10001:10001
 EXPOSE 8000

@@ -7,10 +7,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="METALFORGE_")
 
     # SQLAlchemy URL without a password, e.g.
-    # postgresql+psycopg://app@db.example:5432/inventory?sslmode=require
+    # postgresql+psycopg://inventory_app@db.example:5432/inventory?sslmode=verify-full&sslrootcert=...
     # Unset means in-memory storage (local development, unit tests).
     database_url: str | None = None
 
     # Connections kept open per process. Two replicas x 5 stays far below
     # the ~80 connections a db.t4g.micro allows.
     db_pool_size: int = 5
+
+    # Log in with a short-lived RDS IAM token instead of a password. AWS credentials come from
+    # the environment (EKS Pod Identity in the cluster); the region from AWS_REGION.
+    db_iam_auth: bool = False
