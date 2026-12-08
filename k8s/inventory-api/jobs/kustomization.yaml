@@ -9,6 +9,7 @@ namespace: inventory
 resources:
   - db-bootstrap.yaml
   - migrate.yaml
+  - networkpolicy.yaml
 
 # Keep in step with ../kustomization.yaml: migrations must come from the image that will run.
 images:
