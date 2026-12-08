@@ -18,6 +18,10 @@ RUN apt-get update \
 WORKDIR /srv
 COPY --from=build /venv /venv
 COPY app/ app/
+# Migrations ship in the same image, so the migration Job runs exactly the code it was built with:
+#   docker run <image> /venv/bin/alembic upgrade head
+COPY alembic.ini .
+COPY migrations/ migrations/
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s CMD ["/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]

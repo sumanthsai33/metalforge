@@ -6,8 +6,9 @@ A portfolio project that uses EC2 in place of physical hardware; all data is inv
 
 **Status:** Phases 1 to 3 complete. Every push to `main` is linted, tested, scanned and pushed to
 ECR by CI. Terraform builds the VPC, an EKS cluster and a private PostgreSQL instance; the API runs
-on EKS behind an ALB. The API still stores data in memory (each replica has its own copy); moving it
-to PostgreSQL is a later phase. AWS resources are created per session and destroyed after.
+on EKS behind an ALB. The API now stores servers in PostgreSQL (SQLAlchemy Core, Alembic
+migrations), so replicas share one inventory; deploying that version to EKS is the next step.
+AWS resources are created per session and destroyed after.
 
 | Phase 1 measure | Value |
 |---|---|
@@ -41,6 +42,17 @@ python3 -m venv .venv
 .venv/bin/uvicorn app.main:app --port 8000 --no-access-log
 ```
 
+That runs with in-memory storage. To use PostgreSQL, set `METALFORGE_DATABASE_URL` and apply the
+migrations first (never at app startup: see [decision 008](docs/decisions/008-database-access-and-migrations.md)):
+
+```bash
+docker run -d --name mf-pg -e POSTGRES_USER=metalforge -e POSTGRES_PASSWORD=localdev \
+  -e POSTGRES_DB=inventory -p 127.0.0.1:5432:5432 postgres:18-alpine
+export METALFORGE_DATABASE_URL=postgresql+psycopg://metalforge:localdev@127.0.0.1:5432/inventory
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --port 8000 --no-access-log
+```
+
 In another terminal:
 
 ```bash
@@ -55,7 +67,9 @@ curl localhost:8000/servers
 | `GET /servers/{name}` | read one (404 if missing) |
 | `PATCH /servers/{name}` | partial update |
 | `DELETE /servers/{name}` | delete (204) |
-| `GET /health`, `GET /metrics` | health check, Prometheus metrics |
+| `GET /health` | liveness: the process is up (never checks the database) |
+| `GET /ready` | readiness: 503 when the database is unreachable |
+| `GET /metrics` | Prometheus metrics |
 
 Interactive API docs: http://localhost:8000/docs
 
@@ -66,6 +80,9 @@ Interactive API docs: http://localhost:8000/docs
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 ```
+
+49 tests, about 4 s. Docker must be running: each API test runs against both in-memory storage and a
+throwaway PostgreSQL 18 (testcontainers) that is built by the real Alembic migrations.
 
 ## Docker
 
@@ -129,3 +146,4 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 - [005: Network layout](docs/decisions/005-network-layout.md)
 - [006: EKS cluster design](docs/decisions/006-eks-cluster.md)
 - [007: RDS PostgreSQL for the inventory](docs/decisions/007-rds-postgres.md)
+- [008: Database access, migrations and readiness](docs/decisions/008-database-access-and-migrations.md)

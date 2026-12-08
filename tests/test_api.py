@@ -5,12 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.logs import JsonFormatter
-from app.main import create_app
 
-
-@pytest.fixture
-def client() -> TestClient:
-    return TestClient(create_app())
+# The `client` fixture (tests/conftest.py) runs each test once per store: memory and postgres.
 
 
 def test_create_applies_defaults(client: TestClient) -> None:
@@ -87,6 +83,12 @@ def test_missing_server_is_404(client: TestClient, method: str) -> None:
 
 def test_health(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_ready_when_store_reachable(client: TestClient) -> None:
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
 
 
 def test_metrics_use_route_template(client: TestClient) -> None:

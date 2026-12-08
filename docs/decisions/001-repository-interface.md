@@ -13,3 +13,7 @@
 
 **Tradeoff accepted:** data is lost on restart and not shared between processes, so run one instance only.
 The interface is only proven once a second implementation exists.
+
+**Outcome (2026-12-08):** proven. `PostgresServerRepository` was added without changing a route;
+the only change outside storage was the new `/ready` endpoint. The same 21 API tests pass on both
+implementations. See [decision 008](008-database-access-and-migrations.md).

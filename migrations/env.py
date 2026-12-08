@@ -1,0 +1,34 @@
+"""Runs migrations against METALFORGE_DATABASE_URL. Invoked by `alembic upgrade head`."""
+
+from logging.config import fileConfig
+
+from alembic import context
+
+from app.db import make_engine, metadata
+from app.settings import Settings
+
+config = context.config
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+settings = Settings()
+if not settings.database_url:
+    raise SystemExit("METALFORGE_DATABASE_URL must be set to run migrations")
+
+
+def run_migrations_online() -> None:
+    # A single connection: one migration run, nothing to pool.
+    engine = make_engine(settings.database_url, pool_size=1)
+    with engine.connect() as connection:
+        context.configure(
+            connection=connection,
+            target_metadata=metadata,  # what autogenerate compares the database against
+            compare_type=True,  # also detect column type changes
+        )
+        # One transaction for the whole run: a failing migration leaves no half-applied schema.
+        with context.begin_transaction():
+            context.run_migrations()
+    engine.dispose()
+
+
+run_migrations_online()

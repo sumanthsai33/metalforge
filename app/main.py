@@ -14,20 +14,32 @@ from prometheus_client import (
     generate_latest,
 )
 
+from app.db import make_engine
 from app.logs import configure_logging
 from app.models import Server, ServerUpdate
 from app.repository import (
     InMemoryServerRepository,
+    PostgresServerRepository,
     ServerExists,
     ServerNotFound,
     ServerRepository,
 )
+from app.settings import Settings
 
 logger = logging.getLogger("metalforge.api")
 
 
+def repository_from_settings(settings: Settings) -> ServerRepository:
+    """PostgreSQL when a database URL is configured, otherwise in-memory."""
+    if settings.database_url:
+        engine = make_engine(settings.database_url, settings.db_pool_size)
+        return PostgresServerRepository(engine)
+    logger.warning("METALFORGE_DATABASE_URL not set: using in-memory storage")
+    return InMemoryServerRepository()
+
+
 def create_app(repo: ServerRepository | None = None) -> FastAPI:
-    repo = repo if repo is not None else InMemoryServerRepository()
+    repo = repo if repo is not None else repository_from_settings(Settings())
     app = FastAPI(title="MetalForge Inventory API")
 
     # A registry per app, so each test starts with clean counters.
@@ -93,9 +105,22 @@ def create_app(repo: ServerRepository | None = None) -> FastAPI:
     def delete_server(name: str) -> None:
         repo.delete(name)
 
+    # Liveness: is the process alive? Never checks dependencies, so a database
+    # outage does not make Kubernetes restart every pod in a loop.
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    # Readiness: can this pod serve requests? If not, Kubernetes and the ALB
+    # stop sending traffic to it until it recovers, without restarting it.
+    @app.get("/ready")
+    def ready() -> JSONResponse:
+        try:
+            repo.ping()
+        except Exception:
+            logger.exception("readiness check failed")
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ready"})
 
     @app.get("/metrics")
     def metrics() -> Response:
