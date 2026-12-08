@@ -1,0 +1,17 @@
+# Database Jobs, run in order after `kubectl apply -k k8s/inventory-api` (see README):
+#   1. db-bootstrap  once per database: schema and least-privilege roles
+#   2. migrate       on every deploy: alembic upgrade head
+# Phase 5 turns them into Argo CD PreSync hooks. Jobs are immutable: delete one before re-running it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: inventory
+
+resources:
+  - db-bootstrap.yaml
+  - migrate.yaml
+
+# Keep in step with ../kustomization.yaml: migrations must come from the image that will run.
+images:
+  - name: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
+    newTag: 26121641297d9235c330ce4b17c4184a8cb0f3ca
+    digest: sha256:197ba832a6e004bcef2cb67afd1047cce7260e1e5eb94964a1e9d704f245f488

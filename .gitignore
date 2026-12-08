@@ -24,3 +24,6 @@ crash.log
 
 # Local assistant instructions
 CLAUDE.md
+
+# Per-environment values generated from terraform output (see k8s/inventory-api/db.env.example)
+k8s/**/db.env

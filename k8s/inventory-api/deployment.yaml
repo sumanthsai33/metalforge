@@ -9,8 +9,7 @@ metadata:
     checkov.io/skip1: CKV_K8S_15=Image is pinned by digest in an immutable ECR repo; Always would only make pod starts depend on ECR.
     checkov.io/skip2: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling; a CPU request and a memory limit are set.
 spec:
-  # Two replicas: one can be lost (Spot reclaim, node upgrade) without downtime.
-  # Storage is still in memory, so each replica has its own data until RDS is wired in.
+  # Two replicas sharing one PostgreSQL: one can be lost (Spot reclaim, node upgrade) without downtime.
   replicas: 2
   selector:
     matchLabels:
@@ -20,6 +19,9 @@ spec:
       labels:
         app: inventory-api
     spec:
+      # Pod Identity gives this account rds-db:connect as inventory_app, nothing else.
+      serviceAccountName: inventory-api
+      automountServiceAccountToken: false # the API never talks to the Kubernetes API
       # Spread the replicas over both AZs, so one AZ failing leaves one running.
       topologySpreadConstraints:
         - maxSkew: 1
@@ -28,7 +30,6 @@ spec:
           labelSelector:
             matchLabels:
               app: inventory-api
-      automountServiceAccountToken: false # the API never talks to Kubernetes
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -37,12 +38,28 @@ spec:
           type: RuntimeDefault
       containers:
         - name: api
-          # Tag = the commit SHA that CI built and scanned; the digest pins the exact bytes.
-          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:7217380df2e3698101ff2bfe84df242db16b51a2@sha256:ce232bcd4fee04dce7ea1d3fe8ca40c64be06699459cf59029a7fdd433a73020
+          # Tag and digest are set in kustomization.yaml; this line only names the repository.
+          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:26121641297d9235c330ce4b17c4184a8cb0f3ca@sha256:197ba832a6e004bcef2cb67afd1047cce7260e1e5eb94964a1e9d704f245f488
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8000
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_HOST }
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_NAME }
+            - name: METALFORGE_AWS_REGION
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: AWS_REGION }
+            # No password: the IAM token is created per connection. verify-full checks the
+            # server certificate against the bundled RDS CAs and the host name.
+            - name: METALFORGE_DATABASE_URL
+              value: "postgresql+psycopg://inventory_app@$(DB_HOST):5432/$(DB_NAME)?sslmode=verify-full&sslrootcert=/srv/certs/rds-ap-south-1-bundle.pem"
+            - name: METALFORGE_DB_IAM_AUTH
+              value: "true"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -51,16 +68,19 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 128Mi
             limits:
               memory: 256Mi
-          # Readiness: only send traffic once /health answers.
+          # Readiness: traffic only when the database answers, the login works and the
+          # migration has run. A database outage removes the pod from the ALB, nothing more.
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             periodSeconds: 5
-          # Liveness: restart the container if /health stops answering for 30 s.
+            timeoutSeconds: 3
+          # Liveness: restart only if the process itself stops answering for 30 s.
+          # It never checks the database, so an outage cannot cause a restart loop.
           livenessProbe:
             httpGet:
               path: /health

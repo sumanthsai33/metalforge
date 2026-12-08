@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Any, Protocol
 
 from psycopg import errors as pg_errors
-from sqlalchemy import Engine, RowMapping, delete, func, insert, select, text, update
+from sqlalchemy import Engine, RowMapping, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db import servers
@@ -140,9 +140,14 @@ class PostgresServerRepository:
             raise ServerNotFound(name)
 
     def ping(self) -> None:
-        """Raises if the database cannot answer; used by the /ready endpoint."""
+        """Raises unless this process can use the table; used by the /ready endpoint.
+
+        Reading zero rows from `servers` proves three things at once: the database answers,
+        the login works, and the migration has run. Pods started before the migration Job
+        stay unready instead of serving errors.
+        """
         with self._engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+            conn.execute(select(servers.c.name).limit(0))
 
 
 def _to_server(row: RowMapping) -> Server:

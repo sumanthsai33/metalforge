@@ -4,7 +4,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, make_url, text
 from sqlalchemy.exc import IntegrityError
 
 from app.db import make_engine
@@ -30,6 +30,20 @@ def test_ready_is_503_when_database_is_down() -> None:
 
     assert client.get("/ready").status_code == 503
     assert client.get("/health").status_code == 200  # liveness must not depend on the database
+
+
+def test_ready_is_503_before_migrations_have_run(postgres_url: str, engine: Engine) -> None:
+    # A database that answers but has no `servers` table yet: the API must not report ready.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("DROP DATABASE IF EXISTS not_migrated WITH (FORCE)"))
+        conn.execute(text("CREATE DATABASE not_migrated"))
+    url = make_url(postgres_url).set(database="not_migrated").render_as_string(hide_password=False)
+    empty = make_engine(url, pool_size=1)
+    try:
+        client = TestClient(create_app(PostgresServerRepository(empty)))
+        assert client.get("/ready").status_code == 503
+    finally:
+        empty.dispose()
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,65 @@
+# Creates the inventory schema and the least-privilege roles (app/db_bootstrap.py).
+# Runs as the RDS master user, whose password it reads from Secrets Manager at run time;
+# the password is never stored in Kubernetes. Safe to run again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-bootstrap
+  namespace: inventory
+  labels:
+    app: inventory-db-job
+    job: db-bootstrap
+  annotations:
+    checkov.io/skip1: CKV_K8S_15=Image is pinned by digest in an immutable ECR repo.
+    checkov.io/skip2: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling.
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: inventory-db-job
+        job: db-bootstrap
+    spec:
+      serviceAccountName: inventory-db-bootstrap
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: db-bootstrap
+          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:26121641297d9235c330ce4b17c4184a8cb0f3ca@sha256:197ba832a6e004bcef2cb67afd1047cce7260e1e5eb94964a1e9d704f245f488
+          imagePullPolicy: IfNotPresent
+          command: ["/venv/bin/python", "-m", "app.db_bootstrap"]
+          env:
+            - name: METALFORGE_DB_HOST
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_HOST }
+            - name: METALFORGE_DB_NAME
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_NAME }
+            - name: METALFORGE_DB_MASTER_SECRET_ARN
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_MASTER_SECRET_ARN }
+            - name: METALFORGE_AWS_REGION
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: AWS_REGION }
+            # libpq reads these: TLS with the server certificate and host name verified.
+            - name: PGSSLMODE
+              value: verify-full
+            - name: PGSSLROOTCERT
+              value: /srv/certs/rds-ap-south-1-bundle.pem
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }

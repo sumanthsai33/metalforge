@@ -1,0 +1,60 @@
+# Applies pending Alembic migrations once, as inventory_migrator (IAM token, no password).
+# Runs before the new API version takes traffic; a failure leaves the running version untouched.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: inventory
+  labels:
+    app: inventory-db-job
+    job: migrate
+  annotations:
+    checkov.io/skip1: CKV_K8S_15=Image is pinned by digest in an immutable ECR repo.
+    checkov.io/skip2: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling.
+spec:
+  backoffLimit: 2 # a transient failure is retried twice, then the Job fails and stays visible
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: inventory-db-job
+        job: migrate
+    spec:
+      serviceAccountName: inventory-migrator
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api:26121641297d9235c330ce4b17c4184a8cb0f3ca@sha256:197ba832a6e004bcef2cb67afd1047cce7260e1e5eb94964a1e9d704f245f488
+          imagePullPolicy: IfNotPresent
+          command: ["/venv/bin/alembic", "upgrade", "head"]
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_HOST }
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: DB_NAME }
+            - name: METALFORGE_AWS_REGION
+              valueFrom:
+                configMapKeyRef: { name: inventory-db, key: AWS_REGION }
+            - name: METALFORGE_DATABASE_URL
+              value: "postgresql+psycopg://inventory_migrator@$(DB_HOST):5432/$(DB_NAME)?sslmode=verify-full&sslrootcert=/srv/certs/rds-ap-south-1-bundle.pem"
+            - name: METALFORGE_DB_IAM_AUTH
+              value: "true"
+            - name: PYTHONDONTWRITEBYTECODE # the root filesystem is read-only
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
