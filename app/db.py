@@ -82,11 +82,13 @@ def make_engine(
     return engine
 
 
-def rds_iam_token_provider() -> TokenProvider:
+def rds_iam_token_provider(region: str | None) -> TokenProvider:
     """Signs tokens locally with the pod's AWS credentials; no network call per token."""
+    if not region:
+        raise ValueError("METALFORGE_AWS_REGION must be set when METALFORGE_DB_IAM_AUTH is true")
     import boto3  # imported here so local runs without AWS never load it
 
-    client = boto3.client("rds")
+    client = boto3.client("rds", region_name=region)
 
     def provide(host: str, port: int, user: str) -> str:
         return client.generate_db_auth_token(DBHostname=host, Port=port, DBUsername=user)

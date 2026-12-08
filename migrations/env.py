@@ -18,7 +18,7 @@ if not settings.database_url:
 
 def run_migrations_online() -> None:
     # A single connection: one migration run, nothing to pool.
-    tokens = rds_iam_token_provider() if settings.db_iam_auth else None
+    tokens = rds_iam_token_provider(settings.aws_region) if settings.db_iam_auth else None
     engine = make_engine(settings.database_url, pool_size=1, token_provider=tokens)
     with engine.connect() as connection:
         context.configure(

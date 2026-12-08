@@ -32,7 +32,7 @@ logger = logging.getLogger("metalforge.api")
 def repository_from_settings(settings: Settings) -> ServerRepository:
     """PostgreSQL when a database URL is configured, otherwise in-memory."""
     if settings.database_url:
-        tokens = rds_iam_token_provider() if settings.db_iam_auth else None
+        tokens = rds_iam_token_provider(settings.aws_region) if settings.db_iam_auth else None
         engine = make_engine(settings.database_url, settings.db_pool_size, tokens)
         return PostgresServerRepository(engine)
     logger.warning("METALFORGE_DATABASE_URL not set: using in-memory storage")

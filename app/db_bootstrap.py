@@ -85,19 +85,20 @@ def bootstrap(conn: psycopg.Connection, database: str, admin: str) -> None:
             run(sql.SQL("GRANT rds_iam TO {}").format(ident(role)))
 
 
-def _master_credentials(secret_arn: str) -> dict[str, str]:
+def _master_credentials(secret_arn: str, region: str) -> dict[str, str]:
     """The RDS-managed secret holds {"username": ..., "password": ...}."""
     import boto3
 
-    value = boto3.client("secretsmanager").get_secret_value(SecretId=secret_arn)
-    return json.loads(value["SecretString"])
+    client = boto3.client("secretsmanager", region_name=region)
+    return json.loads(client.get_secret_value(SecretId=secret_arn)["SecretString"])
 
 
 def main() -> None:
     configure_logging()
     host = os.environ["METALFORGE_DB_HOST"]
     database = os.environ["METALFORGE_DB_NAME"]
-    creds = _master_credentials(os.environ["METALFORGE_DB_MASTER_SECRET_ARN"])
+    region = os.environ["METALFORGE_AWS_REGION"]
+    creds = _master_credentials(os.environ["METALFORGE_DB_MASTER_SECRET_ARN"], region)
     # sslmode and sslrootcert come from the standard PGSSLMODE / PGSSLROOTCERT variables.
     with psycopg.connect(
         host=host, dbname=database, user=creds["username"], password=creds["password"]

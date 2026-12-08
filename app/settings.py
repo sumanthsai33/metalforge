@@ -16,5 +16,9 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
 
     # Log in with a short-lived RDS IAM token instead of a password. AWS credentials come from
-    # the environment (EKS Pod Identity in the cluster); the region from AWS_REGION.
+    # the environment (EKS Pod Identity in the cluster).
     db_iam_auth: bool = False
+
+    # Region the token is signed for. Explicit on purpose: botocore ignores AWS_REGION and only
+    # reads AWS_DEFAULT_REGION or a config file, so relying on either would be fragile.
+    aws_region: str | None = None
