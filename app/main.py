@@ -4,7 +4,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 
-from fastapi import FastAPI, Request, Response, status
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -16,6 +16,7 @@ from prometheus_client import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
+from app.access import Access, access_from_settings
 from app.db import make_engine, rds_iam_token_provider
 from app.logs import configure_logging
 from app.models import Server, ServerUpdate
@@ -41,8 +42,11 @@ def repository_from_settings(settings: Settings) -> ServerRepository:
     return InMemoryServerRepository()
 
 
-def create_app(repo: ServerRepository | None = None) -> FastAPI:
-    repo = repo if repo is not None else repository_from_settings(Settings())
+def create_app(repo: ServerRepository | None = None, access: Access | None = None) -> FastAPI:
+    settings = Settings()
+    repo = repo if repo is not None else repository_from_settings(settings)
+    access = access if access is not None else access_from_settings(settings)
+    read, write = Depends(access.require("read")), Depends(access.require("write"))
     app = FastAPI(title="MetalForge Inventory API")
 
     # A registry per app, so each test starts with clean counters.
@@ -77,6 +81,8 @@ def create_app(repo: ServerRepository | None = None) -> FastAPI:
                     "path": request.url.path,
                     "status_code": code,
                     "duration_ms": round(elapsed * 1000, 2),
+                    # Set by the access check; absent for open routes and rejected requests.
+                    "caller": getattr(request.state, "caller", "-"),
                 },
             )
 
@@ -102,23 +108,23 @@ def create_app(repo: ServerRepository | None = None) -> FastAPI:
             headers={"Retry-After": "5"},
         )
 
-    @app.post("/servers", status_code=status.HTTP_201_CREATED)
+    @app.post("/servers", status_code=status.HTTP_201_CREATED, dependencies=[write])
     def create_server(server: Server) -> Server:
         return repo.add(server)
 
-    @app.get("/servers")
+    @app.get("/servers", dependencies=[read])
     def list_servers() -> list[Server]:
         return repo.list()
 
-    @app.get("/servers/{name}")
+    @app.get("/servers/{name}", dependencies=[read])
     def get_server(name: str) -> Server:
         return repo.get(name)
 
-    @app.patch("/servers/{name}")
+    @app.patch("/servers/{name}", dependencies=[write])
     def update_server(name: str, changes: ServerUpdate) -> Server:
         return repo.update(name, changes)
 
-    @app.delete("/servers/{name}", status_code=status.HTTP_204_NO_CONTENT)
+    @app.delete("/servers/{name}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[write])
     def delete_server(name: str) -> None:
         repo.delete(name)
 

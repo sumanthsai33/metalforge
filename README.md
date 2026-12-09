@@ -47,10 +47,13 @@ Needs Python 3.14 with venv support (Debian/Ubuntu: `sudo apt install python3.14
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
+export METALFORGE_AUTH_DISABLED=true   # local development only, see below
 .venv/bin/uvicorn app.main:app --port 8000 --no-access-log
 ```
 
-That runs with in-memory storage. To use PostgreSQL, set `METALFORGE_DATABASE_URL` and apply the
+That runs with in-memory storage and **no authentication**. The API refuses to start unless it is
+either configured to verify callers or told explicitly to accept anyone, so a missing variable can
+never leave it open by accident ([decision 010](docs/decisions/010-api-authentication.md)). To use PostgreSQL, set `METALFORGE_DATABASE_URL` and apply the
 migrations first (never at app startup: see [decision 008](docs/decisions/008-database-access-and-migrations.md)):
 
 ```bash
@@ -89,14 +92,14 @@ Interactive API docs: http://localhost:8000/docs
 .venv/bin/ruff format --check .
 ```
 
-107 tests, about 7 s. Docker must be running: each API test runs against both in-memory storage and a
+147 tests, about 7 s. Docker must be running: each API test runs against both in-memory storage and a
 throwaway PostgreSQL 18 (testcontainers) that is built by the real Alembic migrations.
 
 ## Docker
 
 ```bash
 docker build -t metalforge-api:dev .
-docker run --rm -p 8000:8000 metalforge-api:dev
+docker run --rm -p 8000:8000 -e METALFORGE_AUTH_DISABLED=true metalforge-api:dev
 ```
 
 ## CI

@@ -10,8 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from testcontainers.community.postgres import PostgresContainer
 
-from app.db import make_engine
-from app.main import create_app
+# The API refuses to start without auth settings (decision 010). The module-level `app` in
+# app.main is built on import, so this must be set before that import. Tests of authentication
+# build their own Access (tests/test_access.py).
+os.environ.setdefault("METALFORGE_AUTH_DISABLED", "true")
+
+from app.db import make_engine  # noqa: E402
+from app.main import create_app  # noqa: E402
 from app.repository import InMemoryServerRepository, PostgresServerRepository, ServerRepository
 
 POSTGRES_IMAGE = "public.ecr.aws/docker/library/postgres:18-alpine"

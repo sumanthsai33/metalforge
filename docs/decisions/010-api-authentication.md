@@ -1,6 +1,7 @@
 # 010: API authentication with AWS IAM identity
 
-**Status:** proposed (2026-12-09); one open item, marked below
+**Status:** accepted (2026-12-09); the verifier and the route checks are built, the signing
+helper and the deployment follow; one open item, marked below
 
 **Context:** The inventory API has no authentication; only the ALB's IP allowlist limits who can
 call it. From Phase 4, EC2 instances register themselves, from Phase 6 a controller writes to it,
@@ -29,6 +30,11 @@ Identity, people use their SSO role; no secret is stored anywhere.
   and role **name** to a scope, `read` or `write`. The name is used and not the full ARN because
   STS leaves the role's path out (SSO roles live under `aws-reserved/sso.amazonaws.com`). The
   agent's role gets `read`, so a request that changes anything is refused with 403 at the API.
+- **Fail closed:** the API refuses to start unless `METALFORGE_AUTH_AUDIENCE` and
+  `METALFORGE_AUTH_ROLES` are set, or `METALFORGE_AUTH_DISABLED=true` says so explicitly (local
+  development and tests). Setting both is refused as a contradiction, and disabled mode logs a
+  warning on startup. A forgotten variable therefore stops the pod instead of opening the API.
+- Every request is logged with its caller (`role/session`), or `-` when it never got that far.
 - `/health` and `/ready` stay open (the ALB and kubelet call them). `/metrics` moves to an
   internal-only port so the public ALB stops exposing it.
 - For instance roles the session name in the answer is the instance ID. Phase 4 can use it to let
