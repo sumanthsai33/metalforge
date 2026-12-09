@@ -82,8 +82,11 @@ holding a password or token: 0.
 | t+29 s | 200 | 200 | 2/2 |
 
 Restarts: 0 (`/health` never checks the database). Data intact after the reboot.
-**Known gap:** for about 13 s, until three readiness probes failed, requests got `500`. They
-should get `503` with `Retry-After`; mapping database connection errors to 503 is the next fix.
+**Gap found, then fixed:** for about 13 s, until three readiness probes failed, requests got `500`.
+The API now answers `503` with `Retry-After: 5` on every route when the database cannot serve the
+request (`OperationalError` or a pool timeout); 5 tests fail without the handler and pass with it.
+A missing table (`ProgrammingError`) stays `500`, because that is a bug, not an outage. The fix is
+tested locally only; it has not been run through another reboot on EKS.
 
 ## Failure: Terraform killed in the middle of `eks` apply
 

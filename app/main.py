@@ -13,6 +13,8 @@ from prometheus_client import (
     Histogram,
     generate_latest,
 )
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.db import make_engine, rds_iam_token_provider
 from app.logs import configure_logging
@@ -85,6 +87,20 @@ def create_app(repo: ServerRepository | None = None) -> FastAPI:
     @app.exception_handler(ServerNotFound)
     def on_not_found(request: Request, exc: ServerNotFound) -> JSONResponse:
         return JSONResponse({"detail": f"server '{exc}' not found"}, status_code=404)
+
+    # The database cannot serve this request right now (unreachable, restarting, failing over, or
+    # every pooled connection busy). That is temporary, so tell clients to retry rather than
+    # answering 500, which means "the API has a bug". Other database errors, such as a missing
+    # table (ProgrammingError), are bugs and stay 500.
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(PoolTimeoutError)
+    def on_database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+        logger.error("database unavailable", exc_info=exc)
+        return JSONResponse(
+            {"detail": "database unavailable, retry shortly"},
+            status_code=503,
+            headers={"Retry-After": "5"},
+        )
 
     @app.post("/servers", status_code=status.HTTP_201_CREATED)
     def create_server(server: Server) -> Server:

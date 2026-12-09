@@ -26,6 +26,9 @@ production teams run FastAPI on Kubernetes, and stay explainable line by line.
   both create the same server. CHECK constraints back up the API's validation.
 - `/health` is liveness and never touches the database; `/ready` is readiness and returns 503 when
   the database is unreachable, so traffic stops without pods being restarted in a loop.
+- Until a probe notices, a request that hits a dead database gets `503` with `Retry-After: 5`, not
+  `500`: connection-class errors (`OperationalError`, pool timeout) mean "retry", while a missing
+  table or bad query stays `500` because it is a bug. Found in the Phase 3 reboot test.
 - Sync access with a fixed pool (5 per process, no overflow, pre-ping, 10-minute recycle).
 - Configuration from `METALFORGE_*` environment variables; unset database URL means in-memory.
 - Tests use a real PostgreSQL 18 from testcontainers, built by the real migrations; every API test
