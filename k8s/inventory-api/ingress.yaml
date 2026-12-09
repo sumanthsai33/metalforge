@@ -20,7 +20,10 @@ spec:
   rules:
     - http:
         paths:
-          - path: /
+          # Only the inventory is public. /metrics, /docs and /openapi.json stay reachable inside
+          # the cluster only (Prometheus scrapes the pods directly). The ALB answers 404 for
+          # every other path. Probes and the ALB health check go to the pods, not through here.
+          - path: /servers
             pathType: Prefix
             backend:
               service:

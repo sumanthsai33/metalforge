@@ -60,6 +60,14 @@ spec:
               value: "postgresql+psycopg://inventory_app@$(DB_HOST):5432/$(DB_NAME)?sslmode=verify-full&sslrootcert=/srv/certs/rds-ap-south-1-bundle.pem"
             - name: METALFORGE_DB_IAM_AUTH
               value: "true"
+            # Who may call the API (decision 010). Callers sign a request for this audience, so a
+            # request meant for another service cannot be replayed here. The API refuses to start
+            # if the role table is missing.
+            - name: METALFORGE_AUTH_AUDIENCE
+              value: "metalforge-inventory-api"
+            - name: METALFORGE_AUTH_ROLES
+              valueFrom:
+                configMapKeyRef: { name: inventory-auth, key: AUTH_ROLES }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -18,6 +18,10 @@ configMapGenerator:
   - name: inventory-db
     envs:
       - db.env
+  # Which IAM roles may call the API, and with which scope (git-ignored; see auth.env.example).
+  - name: inventory-auth
+    envs:
+      - auth.env
 generatorOptions:
   disableNameSuffixHash: true
 
@@ -25,5 +29,5 @@ generatorOptions:
 # the digest pins the exact bytes CI scanned.
 images:
   - name: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
-    newTag: 0b2f8d66f964525c065122a638b2a3e3236bbf0c
-    digest: sha256:c2dbb09cc66a206b06324a9561938e916b1c7f33346e54f49a613440515fb95b
+    newTag: 0eb583a32e9a0cf6f2837b4f011465a4db512a27
+    digest: sha256:679616aa2ce3744f07cd03d3935dbac3fbad44ae3794694c557e3ccdcf2ceac1

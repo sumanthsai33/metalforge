@@ -36,18 +36,22 @@ Identity, people use their SSO role; no secret is stored anywhere.
   development and tests). Setting both is refused as a contradiction, and disabled mode logs a
   warning on startup. A forgotten variable therefore stops the pod instead of opening the API.
 - Every request is logged with its caller (`role/session`), or `-` when it never got that far.
-- `/health` and `/ready` stay open (the ALB and kubelet call them). `/metrics` moves to an
-  internal-only port so the public ALB stops exposing it.
+- `/health`, `/ready` and `/metrics` need no credentials, because the ALB, kubelet and Prometheus
+  call them. The public Ingress routes **only `/servers`**, so the ALB answers 404 for `/metrics`,
+  `/docs` and `/openapi.json`; they are reachable inside the cluster only. A second internal port
+  would give the same result at the cost of two servers in one process. The weaker point: it
+  rests on the Ingress, so a future `/` rule would expose them again.
 - For instance roles the session name in the answer is the instance ID. Phase 4 can use it to let
   an instance change only its own server record; that rule is designed there, not here.
 - A failed verification is `401`, a valid caller without the scope is `403`, and STS being
   unreachable is `503` with `Retry-After`, never a silent allow.
 
-**Open item, to be decided before the Kubernetes change:** how API pods reach STS.
-- NAT gateway on 443: free, but the API pods then need egress to any address on 443, so a
-  compromised pod could send data out.
-- STS interface VPC endpoint: about 0.027 USD an hour for two AZs, only while the stack runs. The
-  NetworkPolicy then allows only the endpoint's subnet, and pod egress stays inside the VPC.
+**How the API pods reach STS:** an STS interface VPC endpoint, with its network interfaces in the
+database subnets (no internet route, and the pods may already reach them for PostgreSQL). Private
+DNS makes `sts.<region>.amazonaws.com` resolve to them, and the NetworkPolicy allows 443 to those
+two /24 ranges only. The alternative, 443 to any address through the NAT gateway, is free but lets
+a compromised API pod send data anywhere on the internet. The endpoint costs about 0.026 USD an
+hour for two AZs, only while the stack runs.
 
 **Tradeoff accepted**
 - About 100 more lines to review, and every request depends on STS. A short cache would remove

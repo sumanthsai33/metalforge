@@ -167,11 +167,15 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 
 The API logs in to PostgreSQL with short-lived IAM tokens through EKS Pod Identity, as a
 least-privilege user; no password is stored anywhere ([decision 009](docs/decisions/009-database-identities-and-iam-login.md)).
-After the `data` layer is applied:
+After the `network` and `data` layers are applied (the network layer adds the STS endpoint the
+API uses to verify callers):
 
 ```bash
 # 1. Database settings for this environment (git-ignored; none of them is a secret)
 cp k8s/inventory-api/db.env.example k8s/inventory-api/db.env   # then fill it as the file shows
+
+# 1b. Which IAM roles may call the API (git-ignored; the commands are in auth.env.example)
+cp k8s/inventory-api/auth.env.example k8s/inventory-api/auth.env   # then fill it as the file shows
 
 # 2. Namespace, service accounts, API and NetworkPolicies. Pods stay unready (/ready = 503)
 #    until steps 3 and 4 have run: there are no roles or tables yet.

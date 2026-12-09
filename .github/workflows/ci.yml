@@ -68,10 +68,11 @@ jobs:
         with:
           python-version: "3.14"
       # The runner has kustomize, so Checkov also scans each kustomization as rendered. The
-      # API bundle needs db.env (git-ignored, per environment); the example values render it.
+      # API bundle needs db.env and auth.env (git-ignored, per environment); the examples render it.
       - name: Checkov scan
         run: |
           cp k8s/inventory-api/db.env.example k8s/inventory-api/db.env
+          cp k8s/inventory-api/auth.env.example k8s/inventory-api/auth.env
           pip install checkov==3.4.14
           checkov -d . --framework all --compact
 

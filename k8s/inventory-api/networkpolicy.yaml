@@ -24,7 +24,15 @@ spec:
         - ipBlock: { cidr: 10.20.201.0/24 }
       ports:
         - { protocol: TCP, port: 5432 }
-    # DNS, to resolve the RDS host name.
+    # STS, to verify who is calling (decision 010). The VPC endpoint for STS has its interfaces in
+    # the database subnets, and private DNS points sts.<region>.amazonaws.com at them, so this one
+    # rule is all the HTTPS the API may use: nothing on the internet, nothing else in the VPC.
+    - to:
+        - ipBlock: { cidr: 10.20.200.0/24 }
+        - ipBlock: { cidr: 10.20.201.0/24 }
+      ports:
+        - { protocol: TCP, port: 443 }
+    # DNS, to resolve the RDS and STS host names.
     - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: kube-system }

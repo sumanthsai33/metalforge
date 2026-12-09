@@ -32,3 +32,13 @@ output "workload_role_arns" {
   description = "Pod Identity role per inventory workload (db-bootstrap, migrator, api)."
   value       = { for k, r in aws_iam_role.workload : k => r.arn }
 }
+
+output "api_reader_role_name" {
+  description = "Role name of the read-only API caller, for METALFORGE_AUTH_ROLES."
+  value       = aws_iam_role.api_reader.name
+}
+
+output "api_reader_role_arn" {
+  description = "ARN of the read-only API caller, to assume when proving it cannot write."
+  value       = aws_iam_role.api_reader.arn
+}
