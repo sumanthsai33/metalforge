@@ -36,9 +36,16 @@ AWS resources are created per session and destroyed after.
 | Database reboot to API fully serving again | 29 s, no human action, 0 restarts |
 | Passwords stored for the API or migrations | 0 (IAM tokens through Pod Identity) |
 
+| API authentication measure | Value |
+|---|---|
+| Callers identified by | their AWS IAM role (signed STS request); no stored secret, no API key |
+| Read-only role writing to the API | 403 on `POST`, `PATCH` and `DELETE`, data unchanged |
+| Cost of authentication | about 24 ms per request (STS over a VPC endpoint) |
+| Database reboot, authenticated API | 503 only, no 500; serving again in about 20 s, 0 restarts |
+
 Proof: [docs/demo-phase1.md](docs/demo-phase1.md), [docs/demo-phase2.md](docs/demo-phase2.md),
-[docs/demo-phase3.md](docs/demo-phase3.md) and [docs/demo-postgres-eks.md](docs/demo-postgres-eks.md)
-have the commands, real output and failure modes.
+[docs/demo-phase3.md](docs/demo-phase3.md), [docs/demo-postgres-eks.md](docs/demo-postgres-eks.md)
+and [docs/demo-api-auth.md](docs/demo-api-auth.md) have the commands, real output and failure modes.
 
 ## Run
 
