@@ -9,7 +9,8 @@ from app.settings import Settings
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers that already exist: the default would silence the app's when run in-process.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 settings = Settings()
 if not settings.database_url:

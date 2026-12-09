@@ -89,7 +89,7 @@ Interactive API docs: http://localhost:8000/docs
 .venv/bin/ruff format --check .
 ```
 
-65 tests, about 4 s. Docker must be running: each API test runs against both in-memory storage and a
+107 tests, about 7 s. Docker must be running: each API test runs against both in-memory storage and a
 throwaway PostgreSQL 18 (testcontainers) that is built by the real Alembic migrations.
 
 ## Docker
