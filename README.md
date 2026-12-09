@@ -94,12 +94,12 @@ docs/            architecture · decisions · deploy · results
 - [x] CI/CD with security scanning and keyless push to ECR
 - [x] AWS foundation in Terraform: VPC, EKS, RDS
 - [x] PostgreSQL with migrations, IAM database login, API authentication by IAM role
-- [ ] Servers from a launch template and cloud-init that register themselves
-- [ ] GitOps delivery with Argo CD
-- [ ] Server controller: a reconciliation loop that replaces dead servers
-- [ ] Observability: Prometheus, Grafana, Loki, alerting
-- [ ] Read-only AI operations agent
-- [ ] Private access only, and a demo video
+- [ ] Servers from a launch template and cloud-init that register themselves with their own IAM role
+- [ ] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
+- [ ] Server operator: a custom resource and reconciliation loop that replaces dead servers
+- [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki) and a game-day that proves each alert fires
+- [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
+- [ ] Private access only, and a 3-minute demo video
 
 ## Documentation
 
