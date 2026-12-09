@@ -158,3 +158,21 @@ inventory), and an ID in the record's name (it would tie the name to AWS and blo
 **Cost:** one more column (`instance_id`, added in an expand-only migration so the running API was
 never affected) and a unique index. A crashed instance still leaves a stale record, because only a
 live instance can delete its own; the operator closes that gap by comparing the inventory with EC2.
+
+## 012 · An internal load balancer for the servers
+
+**Problem:** servers must reach the inventory API, but the public ALB accepts only the developer's
+IP, and the servers' NAT address changes on every rebuild, so an allowlist would break each time.
+**Chosen:** a second, internal ALB that exists only inside the VPC, and only the servers' security
+group may use it. Terraform owns it, so the launch template can hold its address; a
+`TargetGroupBinding` lets the load balancer controller register the API pods.
+- The API pods accept it through one extra security group rule, and the existing NetworkPolicy
+  already allows the subnets it sits in.
+- The public ALB stays for the developer until Client VPN replaces it.
+
+**Over:** allowing the NAT's public IP on the public ALB (free, but the allowlist breaks every
+rebuild and server traffic would leave the VPC and come back), and a Lambda or a controller that
+looks the address up at boot (more parts for the same result).
+**Cost:** about 0.025 USD an hour. The listener is plain HTTP: every request carries a signature
+valid for 60 seconds for this API only, so a captured one cannot be replayed later, but the
+content is unencrypted inside the VPC. TLS comes with Client VPN.
