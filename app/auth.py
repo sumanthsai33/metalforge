@@ -23,6 +23,8 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger("metalforge.auth")
 
+# The Authorization scheme: `Authorization: MetalForge-IAM <token>`.
+SCHEME = "MetalForge-IAM"
 BODY = "Action=GetCallerIdentity&Version=2011-06-15"
 AUDIENCE_HEADER = "x-metalforge-audience"
 # Headers the signed request may carry. Anything else is rejected, not forwarded, so a caller

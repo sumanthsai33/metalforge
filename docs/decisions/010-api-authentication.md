@@ -1,7 +1,8 @@
 # 010: API authentication with AWS IAM identity
 
-**Status:** accepted (2026-12-09); the verifier and the route checks are built, the signing
-helper and the deployment follow; one open item, marked below
+**Status:** accepted (2026-12-09); the verifier, the route checks and the signing
+helper are built and verified against the real STS; the deployment follows; one open item,
+marked below
 
 **Context:** The inventory API has no authentication; only the ALB's IP allowlist limits who can
 call it. From Phase 4, EC2 instances register themselves, from Phase 6 a controller writes to it,

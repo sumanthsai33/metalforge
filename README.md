@@ -84,6 +84,21 @@ curl localhost:8000/servers
 
 Interactive API docs: http://localhost:8000/docs
 
+### Calling an API that requires authentication
+
+When the API runs with `METALFORGE_AUTH_AUDIENCE` and `METALFORGE_AUTH_ROLES` set, every `/servers`
+call needs an `Authorization` header built from the AWS credentials you already have (your SSO
+login, an instance profile or a pod's role). Nothing is stored; the header is valid for 60 seconds:
+
+```bash
+aws sso login --profile metalforge
+curl -H "Authorization: $(.venv/bin/python -m app.signing --profile metalforge \
+       --region ap-south-1 --audience metalforge-inventory-api)" https://<alb>/servers
+```
+
+`401` means the header is missing or the signature is not accepted, `403` means the role is
+known but not allowed to do this ([decision 010](docs/decisions/010-api-authentication.md)).
+
 ## Test and lint
 
 ```bash
@@ -92,7 +107,7 @@ Interactive API docs: http://localhost:8000/docs
 .venv/bin/ruff format --check .
 ```
 
-147 tests, about 7 s. Docker must be running: each API test runs against both in-memory storage and a
+156 tests, about 7 s. Docker must be running: each API test runs against both in-memory storage and a
 throwaway PostgreSQL 18 (testcontainers) that is built by the real Alembic migrations.
 
 ## Docker

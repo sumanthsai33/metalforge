@@ -11,14 +11,13 @@ from typing import Annotated, Literal, Protocol
 
 from fastapi import Header, HTTPException, Request
 
-from app.auth import AuthError, AuthUnavailable, IamVerifier, Principal
+from app.auth import SCHEME, AuthError, AuthUnavailable, IamVerifier, Principal
 from app.settings import Settings
 
 logger = logging.getLogger("metalforge.access")
 
 Scope = Literal["read", "write"]
 _RANK: dict[Scope, int] = {"read": 1, "write": 2}
-SCHEME = "MetalForge-IAM"
 # "<account id>/<role name>": the account is part of the key, so a role with the same name in
 # another account gets nothing. STS reports the role name without its path, so no path here.
 _ROLE_KEY = re.compile(r"^\d{12}/[\w+=,.@-]+$")
