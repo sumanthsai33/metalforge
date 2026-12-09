@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Same shape as a hostname label: lowercase letters, digits, inner hyphens.
 NAME_PATTERN = r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+# An EC2 instance ID. It is also the session name of an instance's role, so it is what the API
+# compares against to decide whose record is whose (decision 011).
+INSTANCE_ID_PATTERN = r"^i-[0-9a-f]{8,17}$"
 
 
 class Power(StrEnum):
@@ -32,6 +35,8 @@ class Server(BaseModel):
     cores: int = Field(default=0, ge=0)
     memory_gib: int = Field(default=0, ge=0)
     storage_gb: int = Field(default=0, ge=0)
+    # The EC2 instance behind this record; None for a server that is not an instance.
+    instance_id: str | None = Field(default=None, pattern=INSTANCE_ID_PATTERN)
 
 
 class ServerUpdate(BaseModel):

@@ -20,6 +20,7 @@ def test_create_applies_defaults(client: TestClient) -> None:
         "cores": 0,
         "memory_gib": 0,
         "storage_gb": 0,
+        "instance_id": None,
     }
 
 

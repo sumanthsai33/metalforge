@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     auth_audience: str | None = None
     # JSON object of "<account id>/<role name>": "read" | "write", for example
     # {"123456789012/metalforge-iam-agent": "read"}.
-    auth_roles: dict[str, Literal["read", "write"]] = {}
+    auth_roles: dict[str, Literal["read", "write", "self"]] = {}
     # STS endpoints a caller may sign for; callers must use one of these exactly.
     auth_sts_urls: list[str] = ["https://sts.ap-south-1.amazonaws.com/"]
     # Local development and tests only: accept anyone.

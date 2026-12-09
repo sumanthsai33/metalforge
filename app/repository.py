@@ -1,10 +1,10 @@
 """Storage for servers. Routes depend on the interface, not on how data is kept."""
 
 from threading import Lock
-from typing import Any, Protocol
+from typing import Any, NoReturn, Protocol
 
 from psycopg import errors as pg_errors
-from sqlalchemy import Engine, RowMapping, delete, func, insert, select, update
+from sqlalchemy import ColumnElement, Engine, RowMapping, delete, func, insert, select, true, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db import servers
@@ -19,13 +19,21 @@ class ServerNotFound(Exception):
     pass
 
 
+class NotOwner(Exception):
+    """The record exists but belongs to another instance (decision 011)."""
+
+
 class ServerRepository(Protocol):
     def add(self, server: Server) -> Server: ...
     def list(self) -> list[Server]: ...
-    def get(self, name: str) -> Server: ...
-    def update(self, name: str, changes: ServerUpdate) -> Server: ...
-    def delete(self, name: str) -> None: ...
+    def get(self, name: str, owner: str | None = None) -> Server: ...
+    def update(self, name: str, changes: ServerUpdate, owner: str | None = None) -> Server: ...
+    def delete(self, name: str, owner: str | None = None) -> None: ...
     def ping(self) -> None: ...
+
+
+# `owner` is an instance ID when the caller may touch only its own record, and None when the caller
+# may touch any record. The routes pass it; nothing the caller sends can change it.
 
 
 class InMemoryServerRepository:
@@ -38,7 +46,10 @@ class InMemoryServerRepository:
 
     def add(self, server: Server) -> Server:
         with self._lock:
-            if server.name in self._servers:
+            taken = server.instance_id is not None and any(
+                s.instance_id == server.instance_id for s in self._servers.values()
+            )
+            if server.name in self._servers or taken:
                 raise ServerExists(server.name)
             self._servers[server.name] = server.model_copy()
         return server
@@ -47,29 +58,33 @@ class InMemoryServerRepository:
         with self._lock:
             return [self._servers[name].model_copy() for name in sorted(self._servers)]
 
-    def get(self, name: str) -> Server:
+    def get(self, name: str, owner: str | None = None) -> Server:
         with self._lock:
-            return self._find(name).model_copy()
+            return self._find(name, owner).model_copy()
 
-    def update(self, name: str, changes: ServerUpdate) -> Server:
+    def update(self, name: str, changes: ServerUpdate, owner: str | None = None) -> Server:
         with self._lock:
-            updated = self._find(name).model_copy(update=changes.model_dump(exclude_unset=True))
+            current = self._find(name, owner)
+            updated = current.model_copy(update=changes.model_dump(exclude_unset=True))
             self._servers[name] = updated
             return updated.model_copy()
 
-    def delete(self, name: str) -> None:
+    def delete(self, name: str, owner: str | None = None) -> None:
         with self._lock:
-            self._find(name)
+            self._find(name, owner)
             del self._servers[name]
 
     def ping(self) -> None:
         """Always ready: memory cannot be unreachable."""
 
-    def _find(self, name: str) -> Server:
+    def _find(self, name: str, owner: str | None = None) -> Server:
         try:
-            return self._servers[name]
+            found = self._servers[name]
         except KeyError:
             raise ServerNotFound(name) from None
+        if owner is not None and found.instance_id != owner:
+            raise NotOwner(name)
+        return found
 
 
 # Columns the API exposes; created_at and updated_at stay inside the database.
@@ -100,7 +115,7 @@ class PostgresServerRepository:
             rows = conn.execute(select(*_API_COLUMNS).order_by(servers.c.name)).mappings()
             return [_to_server(row) for row in rows]
 
-    def get(self, name: str) -> Server:
+    def get(self, name: str, owner: str | None = None) -> Server:
         with self._engine.connect() as conn:
             row = (
                 conn.execute(select(*_API_COLUMNS).where(servers.c.name == name))
@@ -109,18 +124,20 @@ class PostgresServerRepository:
             )
         if row is None:
             raise ServerNotFound(name)
+        if owner is not None and row["instance_id"] != owner:
+            raise NotOwner(name)
         return _to_server(row)
 
-    def update(self, name: str, changes: ServerUpdate) -> Server:
+    def update(self, name: str, changes: ServerUpdate, owner: str | None = None) -> Server:
         values: dict[str, Any] = changes.model_dump(exclude_unset=True)
         if not values:
-            return self.get(name)  # an empty PATCH changes nothing, but 404 still applies
+            return self.get(name, owner)  # an empty PATCH changes nothing, but 404/403 still apply
         with self._engine.begin() as conn:
             # UPDATE ... RETURNING: change and read back in one round trip, no race.
             row = (
                 conn.execute(
                     update(servers)
-                    .where(servers.c.name == name)
+                    .where(servers.c.name == name, _owned_by(owner))
                     .values(**values, updated_at=func.now())
                     .returning(*_API_COLUMNS)
                 )
@@ -128,16 +145,24 @@ class PostgresServerRepository:
                 .one_or_none()
             )
         if row is None:
-            raise ServerNotFound(name)
+            self._explain_miss(name, owner)
         return _to_server(row)
 
-    def delete(self, name: str) -> None:
+    def delete(self, name: str, owner: str | None = None) -> None:
         with self._engine.begin() as conn:
             deleted = conn.execute(
-                delete(servers).where(servers.c.name == name).returning(servers.c.name)
+                delete(servers)
+                .where(servers.c.name == name, _owned_by(owner))
+                .returning(servers.c.name)
             ).first()
         if deleted is None:
-            raise ServerNotFound(name)
+            self._explain_miss(name, owner)
+
+    def _explain_miss(self, name: str, owner: str | None) -> NoReturn:
+        """The ownership test is part of the UPDATE/DELETE itself, so a check-then-write race
+        cannot let one instance change another's record. This only decides the error afterwards."""
+        self.get(name, owner)  # raises ServerNotFound or NotOwner
+        raise ServerNotFound(name)  # deleted in between: the record is gone
 
     def ping(self) -> None:
         """Raises unless this process can use the table; used by the /ready endpoint.
@@ -148,6 +173,11 @@ class PostgresServerRepository:
         """
         with self._engine.connect() as conn:
             conn.execute(select(servers.c.name).limit(0))
+
+
+def _owned_by(owner: str | None) -> ColumnElement[bool]:
+    """No restriction for a caller that may touch any record, else the record must be theirs."""
+    return true() if owner is None else servers.c.instance_id == owner
 
 
 def _to_server(row: RowMapping) -> Server:

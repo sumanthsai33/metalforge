@@ -26,6 +26,7 @@ TokenProvider = Callable[[str, int, str], str]
 metadata = MetaData(
     naming_convention={
         "pk": "pk_%(table_name)s",
+        "uq": "uq_%(table_name)s_%(column_0_name)s",
         "ck": "ck_%(table_name)s_%(constraint_name)s",
     }
 )
@@ -47,6 +48,9 @@ servers = Table(
     Column("cores", Integer, nullable=False),
     Column("memory_gib", Integer, nullable=False),
     Column("storage_gb", Integer, nullable=False),
+    # One record per instance. Nullable, so records that are not instances stay valid, and so
+    # this column could be added while the previous version of the API was still running.
+    Column("instance_id", String(19), nullable=True, unique=True),
     # Not part of the API; kept for operations ("when did this change?").
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
