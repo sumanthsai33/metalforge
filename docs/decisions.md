@@ -139,3 +139,22 @@ field, forwards it to STS, and maps the answer to a role table of `read` or `wri
 **Over:** API keys (static secrets to leak and rotate), mTLS (a private CA costs about 400 USD a month).
 **Cost:** about 24 ms per request for the STS round trip. The STS endpoint adds about 0.026 USD an
 hour. Callers need a small signing helper (`python -m app.signing`).
+
+## 011 · A server may change only its own record
+
+**Problem:** every server will call the API to register itself. If one could edit or delete another's
+record, one compromised machine could corrupt the whole inventory.
+**Chosen:** servers get a third role scope, `self`. The API takes the caller's EC2 instance ID from
+the signed identity (the session name of an instance role, set by AWS) and stores it on the record
+it creates. A `self` caller may read, change or delete only the record carrying its own ID.
+- The ID never comes from the request body, and the field cannot be updated afterwards.
+- The check is part of the SQL (`UPDATE … WHERE name = … AND instance_id = …`), so two requests
+  cannot race past it. A record that is not yours is `403`, one that does not exist is `404`.
+- A `self` role used by a person (a session name that is not an instance ID) gets nothing.
+- Servers cannot list the fleet; only `read` and `write` roles can.
+
+**Over:** one write role shared by all servers (a single stolen instance role could rewrite the
+inventory), and an ID in the record's name (it would tie the name to AWS and block friendly names).
+**Cost:** one more column (`instance_id`, added in an expand-only migration so the running API was
+never affected) and a unique index. A crashed instance still leaves a stale record, because only a
+live instance can delete its own; the operator closes that gap by comparing the inventory with EC2.

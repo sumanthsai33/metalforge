@@ -1,0 +1,59 @@
+#cloud-config
+# A server's first boot. Rendered by Terraform (infra/terraform/fleet/launch.tf) into the launch
+# template. It installs the registration agent and starts two services; nothing here is secret.
+packages:
+  - python3-boto3
+
+write_files:
+%{ for path, content in files ~}
+  - path: ${path}
+    encoding: gz+b64
+    permissions: "0644"
+    content: ${content}
+%{ endfor ~}
+  - path: /etc/metalforge/node.env
+    permissions: "0644"
+    content: |
+%{ for key, value in settings ~}
+      ${key}=${value}
+%{ endfor ~}
+  # Boot: create (or refresh) this server's record. Retried by the agent while the API starts.
+  - path: /etc/systemd/system/metalforge-register.service
+    content: |
+      [Unit]
+      Description=Register this server in the MetalForge inventory
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=true
+      EnvironmentFile=/etc/metalforge/node.env
+      Environment=PYTHONPATH=/opt/metalforge
+      ExecStart=/usr/bin/python3 /opt/metalforge/node_agent.py register
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=multi-user.target
+  # Runs for the life of the server and acts only when the Auto Scaling group terminates it.
+  - path: /etc/systemd/system/metalforge-deregister.service
+    content: |
+      [Unit]
+      Description=Remove this server's inventory record when it is terminated
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      EnvironmentFile=/etc/metalforge/node.env
+      Environment=PYTHONPATH=/opt/metalforge
+      ExecStart=/usr/bin/python3 /opt/metalforge/node_agent.py deregister
+      Restart=on-failure
+      RestartSec=10
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable --now metalforge-register.service metalforge-deregister.service

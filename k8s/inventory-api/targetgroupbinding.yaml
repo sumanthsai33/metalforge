@@ -1,0 +1,17 @@
+# Lets the AWS Load Balancer Controller register the API pods in the internal ALB's target group,
+# which Terraform owns (infra/terraform/fleet/alb.tf, decision 012). Servers reach the API
+# through that ALB. ${TARGET_GROUP_ARN} is filled in at apply time, since it exists only after
+# the fleet layer is applied:
+#   TARGET_GROUP_ARN=$(terraform -chdir=infra/terraform/fleet output -raw target_group_arn) \
+#     envsubst < k8s/inventory-api/targetgroupbinding.yaml | kubectl apply -f -
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: inventory-api-internal
+  namespace: inventory
+spec:
+  serviceRef:
+    name: inventory-api
+    port: http
+  targetGroupARN: ${TARGET_GROUP_ARN}
+  targetType: ip
