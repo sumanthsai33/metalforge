@@ -1,5 +1,5 @@
 resource "aws_ecr_repository" "api" {
-  #checkov:skip=CKV_AWS_136:AES256 is enough for a dev registry; a customer KMS key costs about 1 USD a month and adds key-policy upkeep. See docs/decisions/004.
+  #checkov:skip=CKV_AWS_136:AES256 is enough for a dev registry; a customer KMS key costs about 1 USD a month and adds key-policy upkeep. See docs/decisions.md (004).
   name = "${var.project}-ecr-api"
 
   # A tag always points at one image, so a deployed tag can never change underneath us.

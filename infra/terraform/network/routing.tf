@@ -34,7 +34,7 @@ resource "aws_eip" "nat" {
 
 # One NAT gateway for the whole VPC (dev convention, about 0.05 USD an hour).
 # If its AZ fails, private subnets in the other AZ lose internet access too.
-# Production would run one per AZ. See docs/decisions/005.
+# Production would run one per AZ. See docs/decisions.md (005).
 resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
   subnet_id     = aws_subnet.public[0].id

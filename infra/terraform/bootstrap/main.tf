@@ -6,7 +6,7 @@ locals {
 }
 
 resource "aws_s3_bucket" "state" {
-  #checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is enough for dev state; a customer KMS key costs about 1 USD a month. See docs/decisions/002 and 004.
+  #checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is enough for dev state; a customer KMS key costs about 1 USD a month. See docs/decisions.md (002) and 004.
   #checkov:skip=CKV_AWS_18:Access logging needs a second log bucket that would raise the same finding; CloudTrail already records API calls.
   #checkov:skip=CKV_AWS_144:Cross-region replication doubles storage and needs a second region; versioning already allows recovery of a bad state.
   #checkov:skip=CKV2_AWS_62:No consumer for bucket events exists; revisit if state changes should trigger automation.

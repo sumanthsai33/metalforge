@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 # Records every connection accepted or rejected in the VPC, so a blocked or
 # unexpected connection can be investigated after the fact.
 resource "aws_cloudwatch_log_group" "flow_logs" {
-  #checkov:skip=CKV_AWS_158:Logs are encrypted by CloudWatch by default; a customer KMS key costs about 1 USD a month. See docs/decisions/005.
+  #checkov:skip=CKV_AWS_158:Logs are encrypted by CloudWatch by default; a customer KMS key costs about 1 USD a month. See docs/decisions.md (005).
   #checkov:skip=CKV_AWS_338:A year of retention is a compliance default; a dev VPC with invented data keeps 7 days to limit cost.
   name              = "/${var.project}/vpc/flow-logs"
   retention_in_days = var.flow_log_retention_days

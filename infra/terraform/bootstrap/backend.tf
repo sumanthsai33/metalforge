@@ -1,5 +1,5 @@
 # Backend blocks cannot use variables, so these values are literal.
-# This layer stores its own state in the bucket it created (see docs/decisions/002).
+# This layer stores its own state in the bucket it created (see docs/decisions.md (002)).
 terraform {
   backend "s3" {
     bucket       = "metalforge-s3-tfstate-532041935241"

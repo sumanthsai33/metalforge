@@ -1,0 +1,141 @@
+# Design decisions
+
+The choices an interviewer is likely to ask about: what was chosen, what it beat, and what it
+costs. Code comments refer to these by number.
+
+| # | Decision | Chosen over |
+|---|---|---|
+| [001](#001--storage-behind-an-interface) | Storage behind a repository interface | Database calls inside the routes |
+| [002](#002--terraform-state-in-s3-with-native-locking) | Terraform state in S3, native locking | DynamoDB lock table, local state |
+| [003](#003--keyless-ci-with-github-oidc) | CI pushes to ECR through GitHub OIDC | An IAM user's access key in GitHub secrets |
+| [004](#004--security-scans-block-the-build) | Trivy and Checkov block the build | Reports nobody reads |
+| [005](#005--network-three-subnet-tiers-one-nat) | Three subnet tiers, one NAT gateway | The community VPC module, NAT per AZ |
+| [006](#006--eks-with-spot-nodes-access-entries-and-pod-identity) | EKS, Spot nodes, access entries, Pod Identity | Auto Mode, `aws-auth`, IRSA |
+| [007](#007--rds-postgresql-single-small-instance) | RDS PostgreSQL, one small instance | Aurora Serverless, PostgreSQL in the cluster |
+| [008](#008--migrations-as-a-job-readiness-that-checks-the-schema) | Migrations as a Job; readiness checks the schema | Migrations at startup or in an init container |
+| [009](#009--database-roles-and-iam-login) | Three database roles, IAM token login | One shared user with a password |
+| [010](#010--api-authentication-by-aws-iam-role) | API callers authenticated by their IAM role | API keys, mTLS |
+
+---
+
+## 001 · Storage behind an interface
+
+**Problem:** the first API had to work before a database existed.
+**Chosen:** routes depend on a `ServerRepository` interface; an in-memory store came first.
+**Result:** PostgreSQL was added later without changing a single route, and every API test runs
+against both stores.
+**Cost:** a little more code up front.
+
+## 002 · Terraform state in S3 with native locking
+
+**Problem:** state must never live on a laptop, yet the bucket must exist before it can hold state.
+**Chosen:** a `bootstrap` layer creates the bucket (versioned, encrypted, TLS-only), then moves its
+own state into it. Locking uses S3's native lock file (`use_lockfile`), not a DynamoDB table.
+**Cost:** state was local for about a minute during bootstrap. Backend blocks cannot use variables,
+so the bucket name is written out. The bucket has `prevent_destroy`, so tearing it down is deliberate.
+
+## 003 · Keyless CI with GitHub OIDC
+
+**Problem:** CI must push images to ECR, and the project allows no static AWS keys.
+**Chosen:** GitHub issues a short-lived token per run; AWS exchanges it for temporary credentials.
+The role trusts only `main` of this exact repository (pinned by GitHub's numeric owner and repo IDs,
+so a recreated repo with the same name cannot use it) and may push to one repository only.
+**Over:** an access key in GitHub secrets, which never expires and must be rotated by hand.
+**Cost:** the push cannot be tested from a feature branch. Images are tagged with the commit SHA and
+tags are immutable, so a half-failed push cannot reuse its tag.
+
+## 004 · Security scans block the build
+
+**Problem:** the first image carried 12 HIGH vulnerabilities that all had fixes.
+**Chosen:** Trivy fails the build on HIGH or CRITICAL findings that have a fix; Checkov scans
+Terraform, Kubernetes (including the rendered Kustomize output), the Dockerfile and the workflow.
+pip was removed from the image, and four Debian packages are upgraded until the base image catches
+up. Every accepted Checkov exception sits next to the code with its reason.
+**Result:** fixable HIGH and CRITICAL findings went from 12 to 0.
+**Cost:** a new fixable CVE in the base image turns unrelated builds red until it is handled.
+Checkov is pinned by hand (the GitHub Action bundled an old version that reported false failures).
+
+## 005 · Network: three subnet tiers, one NAT
+
+**Problem:** EKS, RDS and a load balancer need a VPC that is cheap to build and destroy every session.
+**Chosen:** hand-written Terraform (about 200 lines, all visible to reviewers and scanners). Two AZs,
+each with a public `/24` (ALB, NAT), a private `/20` (nodes and pods: every pod takes a VPC IP) and a
+database `/24` with no route to the internet. One NAT gateway, a free S3 endpoint so image layers
+skip NAT charges, flow logs, and a default security group with no rules.
+**Over:** the community VPC module, which is the usual production choice but far more code to explain.
+**Cost:** if the NAT's AZ fails, the other AZ loses outbound internet too. Production runs one NAT per AZ.
+
+## 006 · EKS with Spot nodes, access entries and Pod Identity
+
+**Chosen:**
+- Managed node group of 2 Spot `t3a.medium` nodes, about 0.03 USD an hour for both.
+- Access entries only, with no implicit admin for whoever created the cluster.
+- Pods get AWS credentials through Pod Identity. IMDSv2 with hop limit 1 stops them borrowing the
+  node's role.
+- Secrets encrypted with KMS, all control-plane logs on, and the public endpoint limited to one IP.
+- NetworkPolicy enforced: namespaces are default-deny.
+- Images deployed by digest. No CPU limits (they throttle), memory limits set.
+
+**Over:** Auto Mode (a per-node fee, and it hides the parts worth knowing), `aws-auth` (deprecated in
+practice), IRSA (an OIDC provider per cluster).
+**Cost:** Spot nodes can be reclaimed with two minutes' notice. The public endpoint stays until
+private access (Client VPN) is built. A changed home IP locks `kubectl` out until updated.
+
+## 007 · RDS PostgreSQL, single small instance
+
+**Problem:** two API replicas each kept their own memory: both answered `201` to the same create.
+**Chosen:** RDS PostgreSQL 18 on `db.t4g.micro` (about 0.02 USD an hour), encrypted, in the
+database subnets, TLS enforced, reachable only from the cluster. RDS generates the master password
+into Secrets Manager, so it never appears in code or Terraform state.
+**Over:** Aurora Serverless (dearer per unit, more moving parts), PostgreSQL inside the cluster
+(backups and storage become our problem, and data dies with the cluster).
+**Cost:** single-AZ, 1-day backups, no deletion protection: right for a database rebuilt each
+session, wrong for real data. Production: Multi-AZ.
+
+## 008 · Migrations as a Job, readiness that checks the schema
+
+**Chosen:**
+- SQLAlchemy Core with Alembic migrations. A test fails if the code and the migrations ever differ.
+- Migrations run **once, as a Kubernetes Job**, never at app startup and never in an init container:
+  pods starting together would race on the same `ALTER TABLE`. Future changes follow
+  expand-contract, so no rollout needs downtime.
+- Duplicates are stopped by the primary key, not by check-then-insert, so two replicas cannot both win.
+- `/health` (liveness) never touches the database. `/ready` (readiness) does a query against the
+  table, so a pod takes traffic only when the login works and the migration has run.
+- While the database is down, requests get `503` with `Retry-After` (found in a reboot test, where
+  they had been getting `500`). A missing table stays `500`, because that is a bug, not an outage.
+
+**Cost:** synchronous access holds one thread per query; async is the next step if load demands it.
+
+## 009 · Database roles and IAM login
+
+**Problem:** with one shared user and a password, a compromised pod could drop every table, and the
+password would have to be copied into the cluster and rotated by hand.
+**Chosen:** three roles, each with one job.
+- `inventory_owner` cannot log in and owns the schema.
+- `inventory_migrator` changes the schema, acting as the owner.
+- `inventory_app` can only read and write rows.
+
+A bootstrap Job creates them, and it is the only component that ever reads the master password. The
+API and the migrations log in with **15-minute IAM tokens** through Pod Identity, each role allowed
+to connect as its own user only. TLS checks the server certificate (`verify-full`).
+**Cost:** the image grew by about 58 MB (boto3). IAM login is rate-limited at about 200 new
+connections a second, far above what a pool of 5 per pod needs.
+
+## 010 · API authentication by AWS IAM role
+
+**Problem:** servers, a controller and a read-only AI agent will call the API. The API must know
+who is calling, and the agent must be unable to change anything, enforced by the API and not by a
+prompt.
+**Chosen:** callers sign an `sts:GetCallerIdentity` request with credentials they already have
+(an SSO login, an instance profile, a pod's role) and send it as the token. The API checks every
+field, forwards it to STS, and maps the answer to a role table of `read` or `write`.
+- Nothing is stored anywhere: no API keys, no shared secrets.
+- Signatures expire after 60 seconds and are bound to this API by a signed audience header.
+- The API **refuses to start** without auth settings, so a missing variable cannot leave it open.
+- STS is reached through a private VPC endpoint: the API pods may not use the internet at all.
+- Only `/servers` is published on the load balancer; `/metrics` and `/docs` stay inside the cluster.
+
+**Over:** API keys (static secrets to leak and rotate), mTLS (a private CA costs about 400 USD a month).
+**Cost:** about 24 ms per request for the STS round trip. The STS endpoint adds about 0.026 USD an
+hour. Callers need a small signing helper (`python -m app.signing`).

@@ -76,7 +76,7 @@ resource "aws_db_parameter_group" "main" {
 
 # Created before the instance so Terraform owns its retention and deletes it on destroy.
 resource "aws_cloudwatch_log_group" "postgres" {
-  #checkov:skip=CKV_AWS_158:CloudWatch encrypts logs by default; a customer KMS key is not worth it for dev. See docs/decisions/007.
+  #checkov:skip=CKV_AWS_158:CloudWatch encrypts logs by default; a customer KMS key is not worth it for dev. See docs/decisions.md (007).
   #checkov:skip=CKV_AWS_338:A year of retention is a compliance default; dev keeps 7 days to limit cost.
   name              = "/aws/rds/instance/${local.name}/postgresql"
   retention_in_days = var.log_retention_days
@@ -85,7 +85,7 @@ resource "aws_cloudwatch_log_group" "postgres" {
 # ---------- The instance ----------
 
 resource "aws_db_instance" "main" {
-  #checkov:skip=CKV_AWS_157:Single-AZ by the dev convention; Multi-AZ doubles the cost. See docs/decisions/007.
+  #checkov:skip=CKV_AWS_157:Single-AZ by the dev convention; Multi-AZ doubles the cost. See docs/decisions.md (007).
   #checkov:skip=CKV_AWS_293:No deletion protection in dev, because the instance is destroyed every session.
   #checkov:skip=CKV_AWS_118:Enhanced monitoring adds a role and per-second metrics cost; CloudWatch basic metrics are enough for dev.
   #checkov:skip=CKV2_AWS_60:Snapshots are skipped on destroy in dev; tags are copied for when they are enabled.

@@ -28,7 +28,7 @@ resource "aws_kms_alias" "eks" {
 
 # Created before the cluster so Terraform, not EKS, owns its retention and deletes it on destroy.
 resource "aws_cloudwatch_log_group" "eks" {
-  #checkov:skip=CKV_AWS_158:CloudWatch encrypts logs by default; a second KMS key with a logs key policy is not worth it for dev. See docs/decisions/006.
+  #checkov:skip=CKV_AWS_158:CloudWatch encrypts logs by default; a second KMS key with a logs key policy is not worth it for dev. See docs/decisions.md (006).
   #checkov:skip=CKV_AWS_338:A year of retention is a compliance default; dev keeps 7 days to limit cost.
   name              = "/aws/eks/${local.cluster_name}/cluster"
   retention_in_days = var.log_retention_days
