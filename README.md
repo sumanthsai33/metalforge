@@ -19,6 +19,7 @@ flowchart LR
   caller([Caller with an IAM role]) -->|signed request| alb[Load balancer]
   subgraph aws[AWS VPC · 2 availability zones]
     alb --> api[Inventory API on EKS<br/>2 replicas]
+    ec2[Servers · Auto Scaling group<br/>cloud-init agent] -->|register themselves| ialb[Internal load balancer] --> api
     api -->|IAM token · TLS| rds[(RDS PostgreSQL<br/>private)]
     api -->|who is calling?| sts[STS<br/>private endpoint]
   end
@@ -32,13 +33,16 @@ flowchart LR
   keys in GitHub and no passwords in the cluster.
 - **Least privilege, enforced and tested.** A read-only role gets `403` on every write. The app's
   database user cannot drop, alter or create anything, and each pod's role can do exactly one thing.
-- **Security gates on every push.** 156 tests against a real PostgreSQL, a Trivy image scan and
+- **Security gates on every push.** 200 tests against a real PostgreSQL, a Trivy image scan and
   Checkov over all infrastructure code. Any finding blocks the release. Images ship by digest.
 - **Locked-down network.** The database tier has no internet route, and namespaces deny all traffic
   by default. API pods can reach only the database, DNS and a private STS endpoint.
 - **Self-healing, measured.** During a database reboot the API answers `503` (never `500`) and
   recovers in about 20 s with zero restarts. Liveness and readiness are separate, so an outage never
   causes a restart loop.
+- **Servers that build themselves.** A launch template and cloud-init boot each machine, which
+  reads its own cores, memory and disk and registers with its instance role in 51 s. A server can
+  change only its own record: one asking for another's gets `403`.
 - **Fails closed.** The API refuses to start without its auth settings, and schema migrations run
   as a separate Job, never at startup.
 - **All infrastructure in code, cost-aware.** Terraform layers with remote state and locking. The
@@ -53,16 +57,18 @@ flowchart LR
 | Static AWS keys / stored passwords | **0 / 0** |
 | Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` |
 | Read-only role trying to write | `403`, data unchanged |
+| Server launched to registered in the inventory | 51 s, with no manual step |
+| One server editing another's record | `403` on read, edit and delete |
 | Database reboot | `503` only, serving again in about 20 s, 0 restarts |
 | Cost of authentication | about 24 ms per request |
-| Running cost | about 0.25 USD an hour, only while in use |
+| Running cost | about 0.30 USD an hour, only while in use |
 
 Full evidence in [docs/results.md](docs/results.md).
 
 ## Tech stack
 
-**AWS** VPC · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
-**Infrastructure** Terraform · Kubernetes · Kustomize · Helm ·
+**AWS** VPC · EC2 Auto Scaling · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
+**Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Trivy · Checkov ·
 **Application** Python · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
 
@@ -80,9 +86,10 @@ Building it on AWS: [docs/deploy.md](docs/deploy.md).
 
 ```
 app/             inventory API: storage, IAM authentication, metrics, JSON logs
-tests/           156 tests, run against in-memory storage and a real PostgreSQL
+cloud-init/      what runs on each server at boot: first-boot template and registration agent
+tests/           200 tests, run against in-memory storage and a real PostgreSQL
 migrations/      Alembic schema migrations
-infra/terraform/ bootstrap · ecr-oidc · network · eks · data
+infra/terraform/ bootstrap · ecr-oidc · network · eks · data · fleet
 k8s/             Kustomize bundles: API, database Jobs, NetworkPolicies, Ingress
 .github/         CI pipeline
 docs/            architecture · decisions · deploy · results
@@ -94,7 +101,7 @@ docs/            architecture · decisions · deploy · results
 - [x] CI/CD with security scanning and keyless push to ECR
 - [x] AWS foundation in Terraform: VPC, EKS, RDS
 - [x] PostgreSQL with migrations, IAM database login, API authentication by IAM role
-- [ ] Servers from a launch template and cloud-init that register themselves with their own IAM role
+- [x] Servers from a launch template and cloud-init that register themselves with their own IAM role
 - [ ] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
 - [ ] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki) and a game-day that proves each alert fires

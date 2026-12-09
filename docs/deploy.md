@@ -7,7 +7,7 @@ Needs Python 3.14 and Docker (the tests start a throwaway PostgreSQL).
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest                                   # 156 tests, about 7 s
+.venv/bin/pytest                                   # 200 tests, about 8 s
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
@@ -39,8 +39,8 @@ Sign in with IAM Identity Center; no access keys are used anywhere.
 aws sso login --profile metalforge
 ```
 
-`bootstrap` and `ecr-oidc` are applied once and stay. The other three layers are built for a
-session and destroyed after it: **they are billed by the hour** (about 0.25 USD an hour together).
+`bootstrap` and `ecr-oidc` are applied once and stay. The other layers are built for a
+session and destroyed after it: **they are billed by the hour** (about 0.30 USD an hour together).
 
 The `eks` layer needs a git-ignored `infra/terraform/eks/terraform.tfvars`:
 
@@ -51,7 +51,7 @@ public_access_cidrs = ["<your IP>/32"]
 Build in order, reviewing each plan before applying it:
 
 ```bash
-for layer in network eks data; do
+for layer in network eks data fleet; do
   terraform -chdir=infra/terraform/$layer init
   terraform -chdir=infra/terraform/$layer plan -out=tfplan
   terraform -chdir=infra/terraform/$layer apply tfplan
@@ -90,7 +90,12 @@ kubectl -n inventory wait --for=condition=complete job/db-bootstrap --timeout=18
 kubectl apply -k k8s/inventory-api/jobs
 kubectl -n inventory wait --for=condition=complete job/migrate --timeout=180s
 
-# 5. Public entry point, open to your IP only.
+# 5. Let the load balancer controller fill the internal ALB's target group with the API pods
+#    (apply the fleet layer first: it creates the target group).
+TARGET_GROUP_ARN=$(terraform -chdir=infra/terraform/fleet output -raw target_group_arn) \
+  envsubst < k8s/inventory-api/targetgroupbinding.yaml | kubectl apply -f -
+
+# 6. Public entry point, open to your IP only.
 ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" \
   envsubst < k8s/inventory-api/ingress.yaml | kubectl apply -f -
 ```
@@ -116,8 +121,8 @@ curl -H "Authorization: $(.venv/bin/python -m app.signing --profile metalforge \
 Delete the Ingress first: its load balancer would block deleting the VPC.
 
 ```bash
-kubectl -n inventory delete ingress inventory-api
-for layer in data eks network; do
+kubectl -n inventory delete ingress inventory-api targetgroupbinding inventory-api-internal
+for layer in fleet data eks network; do
   terraform -chdir=infra/terraform/$layer plan -destroy -out=tfplan
   terraform -chdir=infra/terraform/$layer apply tfplan
 done

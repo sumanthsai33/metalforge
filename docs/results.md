@@ -6,7 +6,7 @@ Measured on the real stack in AWS `ap-south-1`, December 2026. All data is inven
 
 | Measure | Result |
 |---|---|
-| CI pipeline, push to `main` | about 2 min: lint and 156 tests, image build, Trivy, Checkov, push to ECR |
+| CI pipeline, push to `main` | about 2 min: lint and 200 tests, image build, Trivy, Checkov, push to ECR |
 | Fixable HIGH and CRITICAL vulnerabilities in the image | 12 before hardening, **0** after |
 | Checkov over Terraform, Kubernetes, Kustomize output, Dockerfile | 0 failed; each accepted exception carries its reason in the code |
 | Static AWS keys in GitHub or the repo | **0** (GitHub OIDC) |
@@ -19,8 +19,56 @@ Measured on the real stack in AWS `ap-south-1`, December 2026. All data is inven
 | `network` | 28 | 85 s |
 | `eks` | 22 | about 12 min (cluster 8 min 32 s) |
 | `data` | 16 | about 11 min (almost all RDS) |
+| `fleet` | 16 | under 1 min (the group and the load balancer; servers boot in the background) |
 | Bootstrap Job, migrate Job, API pods ready | | 5 s, 10 s, 1 s |
-| Running cost | | about 0.25 USD an hour, destroyed after each session |
+| Running cost | | about 0.30 USD an hour with the fleet, destroyed after each session |
+
+## Servers build themselves
+
+Two `t3.micro` servers from one launch template. cloud-init installs the agent, which reads the
+machine's cores, memory and disk and registers it with its own instance role. Nobody types
+anything into the inventory.
+
+| Measure | Result |
+|---|---|
+| Instance launched to its record in the inventory | **51 s** (includes installing Python 3.12 and `boto3`) |
+| Record created by | the instance's own role, through the internal load balancer |
+| `instance_id` on the record | set by the API from the signed identity, not by the caller |
+
+```console
+node-07fc575965a7a1b6e   worker  on  deployed  cores=2  memory_gib=1  storage_gb=9  i-07fc575965a7a1b6e
+```
+
+### A server may change only its own record
+
+Sent from inside server A, with its own instance role, against server B's record:
+
+| Request | Result |
+|---|---|
+| read, edit its own record | `200`, `200` |
+| list the fleet | `403` |
+| read, edit, delete the other server's record | **`403`, `403`, `403`**, record unchanged |
+| register a record claiming the other server's instance ID | `403` |
+
+### Terminating a server
+
+| Case | Record removed | Instance gone from the group | New server in service |
+|---|---|---|---|
+| Graceful: group scale-in, agent running | within 16 s | 39 s | at once (replacement launched when termination began) |
+| Stuck agent: the lifecycle hook is never released | never | 120 s (hook timeout, then AWS proceeds) | at once |
+| **Crash:** terminated from EC2, no chance to clean up | **never: record stays** | about 140 s (hook timeout) | under 16 s |
+
+The last row is the known gap: after a crash the inventory lists 3 records for 2 servers. Only a
+live instance can delete its own record, so the operator (reconciling the inventory against EC2)
+has to remove the stale one.
+
+### A bug the tests could not see
+
+The first two servers booted, joined the group and stayed healthy, but never registered. The agent
+crashed on start: the image's own `python3` is 3.9 and the code needs 3.11 or newer
+(`datetime.UTC`). Every unit test passed because they run on 3.14. The fix: cloud-init installs
+Python 3.12 and the same `boto3` version the API runs. The two broken servers were replaced
+through the group, which was also the first run of the stuck-agent case above.
 
 ## Replicas share one inventory
 

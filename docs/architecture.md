@@ -9,11 +9,15 @@ flowchart LR
   subgraph vpc[VPC · 2 availability zones]
     subgraph public[Public subnets]
       alb
+      ialb
       nat[NAT gateway]
     end
     subgraph private[Private subnets · EKS]
       api[Inventory API<br/>2 replicas]
       jobs[Bootstrap and<br/>migrate Jobs]
+    end
+    subgraph fleet[Servers · Auto Scaling group]
+      ec2[2 × EC2<br/>cloud-init agent]
     end
     subgraph db[Database subnets · no internet route]
       rds[(RDS PostgreSQL)]
@@ -22,6 +26,8 @@ flowchart LR
   end
 
   alb --> api
+  ec2 -->|register · own record only| ialb[Internal ALB]
+  ialb --> api
   api -->|IAM token · TLS| rds
   jobs --> rds
   api -->|who is calling?| sts
@@ -41,7 +47,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 156 tests (against a real PostgreSQL), a Trivy image scan and Checkov.
+1. Every push runs lint, 200 tests (against a real PostgreSQL), a Trivy image scan and Checkov.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned.
@@ -52,10 +58,11 @@ flowchart LR
 
 | Endpoint | Access | Purpose |
 |---|---|---|
-| `POST /servers` | write | create (201, 409 if it exists) |
-| `GET /servers`, `GET /servers/{name}` | read | list, read one (404 if missing) |
-| `PATCH /servers/{name}` | write | partial update |
-| `DELETE /servers/{name}` | write | delete (204) |
+| `POST /servers` | write, or self | create (201, 409 if it exists). A server can create only its own record |
+| `GET /servers` | read | list the fleet |
+| `GET /servers/{name}` | read, or self | read one (404 if missing) |
+| `PATCH /servers/{name}` | write, or self | partial update |
+| `DELETE /servers/{name}` | write, or self | delete (204) |
 | `GET /health` | open, in-cluster | liveness: the process answers; never checks the database |
 | `GET /ready` | open, in-cluster | readiness: database reachable, login works, schema migrated |
 | `GET /metrics` | open, in-cluster | Prometheus metrics |
@@ -73,6 +80,10 @@ Terraform in `infra/terraform/`, one directory and one state file per layer:
 | `network` | VPC, subnets, NAT gateway, S3 and STS endpoints, flow logs | per session |
 | `eks` | EKS cluster, Spot node group, add-ons, KMS key, controller role | per session |
 | `data` | RDS PostgreSQL, Pod Identity roles for each workload, read-only caller role | per session |
+| `fleet` | Launch template, Auto Scaling group with a termination hook, instance role, internal ALB | per session |
+
+A server (scope `self`) is tied to the EC2 instance ID in its signed identity: it may read, change
+or delete only the record carrying that ID ([decision 011](decisions.md#011--a-server-may-change-only-its-own-record)).
 
 Later layers read earlier ones through remote state, so no ID is ever copied by hand.
 
@@ -91,4 +102,8 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | A fixable CVE appears in the base image | The build turns red and nothing is pushed | Bump the base image or the upgrade line |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
+| An instance crashes | The group replaces it within seconds, but its record stays: only a live instance can delete its own | Phase 6 operator reconciles the inventory against EC2 ([results](results.md#terminating-a-server)) |
+| The agent hangs on termination | The lifecycle hook times out after 120 s and AWS terminates the instance anyway | Automatic: a stuck agent cannot stop the fleet from replacing machines |
+| The API is down while a server boots | The agent retries with growing pauses for about 13 min, then exits and systemd restarts it | Automatic once the API is back |
+| An instance role not in the role table | `403` on every call; the agent stops retrying | Add `<account>/metalforge-iam-node` as `self` |
 | An Ingress left behind before destroy | Its ALB blocks VPC deletion | Delete Ingresses first, then destroy `data`, `eks`, `network` |
