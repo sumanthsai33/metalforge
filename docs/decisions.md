@@ -176,3 +176,20 @@ looks the address up at boot (more parts for the same result).
 **Cost:** about 0.025 USD an hour. The listener is plain HTTP: every request carries a signature
 valid for 60 seconds for this API only, so a captured one cannot be replayed later, but the
 content is unencrypted inside the VPC. TLS comes with Client VPN.
+
+## 013 · Keyless image signing
+
+**Problem:** a tag or a registry permission does not prove where an image came from. The cluster
+needs a way to tell an image built by this pipeline from any other image in the repository.
+**Chosen:** CI signs each image digest with cosign using its own GitHub OIDC identity, attaches an
+SBOM and GitHub build provenance, and verifies all three before the run passes. Sigstore issues a
+certificate that lives for minutes, so a verifier checks *who* signed (this repository's `ci.yml`
+on `main`) instead of holding a public key.
+- No signing key exists to store, rotate or leak.
+- Everything refers to the digest, never to a tag.
+
+**Over:** a cosign key pair or an AWS KMS key (a long-lived secret or about 1 USD a month, and
+rotation to run), and provenance written by our own script (weaker evidence than GitHub's).
+**Cost:** about 68 s per push. Publishing depends on Sigstore and GitHub being up. Each signature is
+recorded in a public log that cannot be edited, with the repository name, commit and registry
+address (which includes the AWS account ID). GitHub provenance required a public repository.
