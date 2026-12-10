@@ -193,3 +193,18 @@ rotation to run), and provenance written by our own script (weaker evidence than
 **Cost:** about 68 s per push. Publishing depends on Sigstore and GitHub being up. Each signature is
 recorded in a public log that cannot be edited, with the repository name, commit and registry
 address (which includes the AWS account ID). GitHub provenance required a public repository.
+
+## 014 · Terraform owns the per-environment settings, Argo CD the rest
+
+**Problem:** Argo CD deploys only what is in Git, but the database address, its secret's name and the
+role table's account and role names exist only after Terraform runs, and some change on every rebuild.
+**Chosen:** a `platform` Terraform layer creates the namespace and the two ConfigMaps from the other
+layers' outputs, and installs Argo CD. Everything that does not depend on the environment (the API,
+its Jobs, NetworkPolicies, Kyverno and its policy) comes from Git, and manual changes are reverted.
+- The role table, who may call the API, is still reviewed in Git: it is Terraform code.
+- No hand-written `.env` files, and no commit needed after a rebuild.
+
+**Over:** committing the values to Git (a commit after every rebuild, and the database address in a
+public repository), and a secrets operator (another component for values that are not secrets).
+**Cost:** the two ConfigMaps are outside GitOps: Argo CD does not revert a manual edit to them; the
+next `terraform apply` does. The Ingress and the TargetGroupBinding are still applied by hand.
