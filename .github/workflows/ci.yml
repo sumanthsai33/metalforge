@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
 
-# Least privilege by default; the push job adds id-token for itself only.
+# Least privilege by default; the publish job adds what it needs for itself only.
 permissions:
   contents: read
 
@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no job pushes to git; do not leave the token on disk
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
@@ -43,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no job pushes to git; do not leave the token on disk
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build image (not pushed)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -63,7 +67,8 @@ jobs:
       # Blocking: accepted exceptions are written next to the code as checkov:skip with a reason.
       # Installed from pip, not the checkov-action: the action bundles Checkov 2.0.930, which does not
       # link S3 versioning/encryption resources to their bucket and reports false failures.
-      # --framework all also covers workflows and secrets. See decision 004.
+      # --framework all also covers secrets. It cannot parse this workflow (it skips the file without
+      # saying so), so workflows are scanned by zizmor below. See decision 004.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
@@ -75,18 +80,29 @@ jobs:
           cp k8s/inventory-api/auth.env.example k8s/inventory-api/auth.env
           pip install checkov==3.4.14
           checkov -d . --framework all --compact
+      # Blocking: a scanner made for GitHub Actions (unpinned actions, token handling, injection,
+      # excess permissions). The token lets it look up known-vulnerable actions.
+      - name: zizmor workflow scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install zizmor==1.33.1
+          zizmor .github/workflows/
 
   push:
-    name: push to ECR
+    name: push, sign and attest
     needs: [test, scan]
     # Only a push to main, never a pull request.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # lets this job request the GitHub OIDC token
+      id-token: write # the GitHub OIDC token: for AWS, and for the signing certificate
+      attestations: write # record the build provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no job pushes to git; do not leave the token on disk
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Assume AWS role via OIDC
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -98,10 +114,53 @@ jobs:
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       # Tag = commit SHA. The repository has immutable tags, so a tag is one build forever.
       - name: Build and push
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
-          provenance: false # keep one image per tag instead of image plus attestation
+          provenance: false # BuildKit's provenance is unsigned; a signed one is attached below
           tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
           cache-from: type=gha
+
+      # Supply chain: sign the image, say what is in it, say how it was built (decision 013).
+      # "Keyless": Sigstore issues a certificate for minutes to this workflow's OIDC identity, so
+      # there is no signing key to store, rotate or leak. Everything refers to the digest, never
+      # to a tag, and is stored in ECR next to the image.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: List what is in the image (SBOM)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          syft-version: v1.57.2
+          upload-artifact: false
+      - name: Sign the image and attach the SBOM
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$IMAGE"
+      - name: Attach signed build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      # Verify what was just published, exactly as a consumer would: only this workflow on main
+      # is accepted as the signer. A signature nobody can verify fails the run here.
+      - name: Verify signature, SBOM and provenance
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}@${{ steps.build.outputs.digest }}
+          SIGNER: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ci.yml@refs/heads/main
+          ISSUER: https://token.actions.githubusercontent.com
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$IMAGE" > /dev/null
+          cosign verify-attestation --type spdxjson \
+            --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$IMAGE" > /dev/null
+          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" --bundle-from-oci

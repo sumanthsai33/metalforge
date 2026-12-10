@@ -52,7 +52,8 @@ data "aws_iam_policy_document" "ecr_push" {
     sid = "PushToApiRepository"
     actions = [
       "ecr:BatchCheckLayerAvailability",
-      "ecr:BatchGetImage", # BuildKit reads the manifest while pushing; found by a failed CI run
+      "ecr:BatchGetImage",          # read manifests and list the signatures attached to an image
+      "ecr:GetDownloadUrlForLayer", # download a signature to verify it
       "ecr:InitiateLayerUpload",
       "ecr:UploadLayerPart",
       "ecr:CompleteLayerUpload",
