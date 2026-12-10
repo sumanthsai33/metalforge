@@ -1,0 +1,40 @@
+# Only images signed by this repository's CI workflow on main may run in the inventory namespace
+# (decision 013). A tag or a registry permission proves nothing about who built an image; the
+# signature does. Applied after Kyverno is installed.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedImageValidatingPolicy
+metadata:
+  name: require-signed-images
+  namespace: inventory
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail # if the check cannot run, nothing new is admitted
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  # Every image, not only ours: an image from anywhere else cannot carry this signature.
+  matchImageReferences:
+    - glob: "*"
+  validationConfigurations:
+    verifyDigest: true
+    required: true
+  credentials:
+    providers: [amazon]
+  attestors:
+    - name: ci
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/sumanthsai33/metalforge/.github/workflows/ci.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(n, n > 0)
+      message: the image is not signed by the CI workflow of this repository
