@@ -67,6 +67,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | `git push` → change running in the cluster | about 37 s, no `kubectl` |
 | Manual change made in the cluster | reverted by Argo CD in 2.5 s |
 | Database rebooted under the API | `503` only (never `500`), serving again in about 20 s, 0 restarts |
+| One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
 | CI: lint, 247 tests, scans, build, push, sign, verify | 2 min 39 s |
@@ -89,6 +90,9 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
   its own record; the app's database user cannot alter the schema.
 - **A signed supply chain.** Keyless cosign signatures, an SBOM and build provenance on every image.
   The cluster refuses anything this pipeline did not sign; there is no signing key to leak.
+
+- **A known limit.** A scale test with a fake EC2 shows one operator keeps its 15 s schedule up to
+  about 400 servers; the bottleneck is its thread pool, not CPU.
 
 **Delivery and operations**
 - **GitOps.** Adding a server, an app change or a policy is a merge; Argo CD reverts manual drift.
@@ -128,7 +132,8 @@ Nine stops, in this order, cover the whole design:
 **AWS** VPC · EC2 · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
-**Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
+**Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
+**Testing** pytest · Testcontainers · Ruff · k3s
 
 ## Quick start
 
@@ -148,6 +153,7 @@ app/               inventory API: storage, IAM authentication, metrics, JSON log
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
 tests/             247 tests, against in-memory storage and a real PostgreSQL
+scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
 k8s/               API, operator, Server resources, policies, Argo CD applications

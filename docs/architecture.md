@@ -131,6 +131,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
 | An instance dies or fails its status checks | The operator removes the record and launches a replacement | Automatic |
 | Replacements keep failing | After 3 in 30 min the server is marked `Failed` and left alone | Fix the cause, then change the `Server`'s spec |
+| More servers than one operator can check in 15 s (about 400) | Checks and replacements slow down; nothing fails ([results](results.md#how-many-servers-one-operator-can-look-after)) | More threads, or one shared fleet listing |
 | The operator is down | Servers keep running; nothing is launched or replaced | Kubernetes restarts it; it reads the current state again |
 | EC2 API unreachable | The operator acts on nothing it could not see and tries again | Automatic |
 | Cluster destroyed while `Server` resources exist | Their instances keep running, and billing | Delete the servers first ([tear down](deploy.md#tear-down)) |
