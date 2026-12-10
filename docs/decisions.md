@@ -49,7 +49,7 @@ tags are immutable, so a half-failed push cannot reuse its tag.
 **Problem:** the first image carried 12 HIGH vulnerabilities that all had fixes.
 **Chosen:** Trivy fails the build on HIGH or CRITICAL findings that have a fix; Checkov scans
 Terraform, Kubernetes (including the rendered Kustomize output) and the Dockerfile; zizmor scans
-the CI workflow, which Checkov cannot parse and skips without saying so. pip was removed from the image, and four Debian packages are upgraded until the base image catches
+the CI workflow, which Checkov cannot parse and skips without saying so. pip was removed from the image, and six Debian packages are upgraded until the base image catches
 up. Every accepted Checkov exception sits next to the code with its reason.
 **Result:** fixable HIGH and CRITICAL findings went from 12 to 0.
 **Cost:** a new fixable CVE in the base image turns unrelated builds red until it is handled.
