@@ -82,6 +82,7 @@ Terraform in `infra/terraform/`, one directory and one state file per layer:
 | `eks` | EKS cluster, Spot node group, add-ons, KMS key, controller role | per session |
 | `data` | RDS PostgreSQL, Pod Identity roles for each workload, read-only caller role | per session |
 | `fleet` | Launch template, Auto Scaling group with a termination hook, instance role, internal ALB | per session |
+| `platform` | Namespace and ConfigMaps, Argo CD (EKS capability), Kyverno's ECR role | per session |
 
 A server (scope `self`) is tied to the EC2 instance ID in its signed identity: it may read, change
 or delete only the record carrying that ID ([decision 011](decisions.md#011--a-server-may-change-only-its-own-record)).

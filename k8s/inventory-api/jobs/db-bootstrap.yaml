@@ -10,6 +10,10 @@ metadata:
     app: inventory-db-job
     job: db-bootstrap
   annotations:
+    # A Job cannot be changed once created, so Argo CD deletes and recreates it on each sync.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
     checkov.io/skip1: CKV_K8S_15=Image is pinned by digest in an immutable ECR repo.
     checkov.io/skip2: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling.
 spec:

@@ -92,8 +92,8 @@ app/             inventory API: storage, IAM authentication, metrics, JSON logs
 cloud-init/      what runs on each server at boot: first-boot template and registration agent
 tests/           200 tests, run against in-memory storage and a real PostgreSQL
 migrations/      Alembic schema migrations
-infra/terraform/ bootstrap · ecr-oidc · network · eks · data · fleet
-k8s/             Kustomize bundles: API, database Jobs, NetworkPolicies, Ingress
+infra/terraform/ bootstrap · ecr-oidc · network · eks · data · fleet · platform
+k8s/             API bundle, database Jobs, NetworkPolicies, signature policy, Argo CD applications
 .github/         CI pipeline
 docs/            architecture · decisions · deploy · results
 ```

@@ -1,29 +1,17 @@
-# The inventory API and its supporting objects: kubectl apply -k k8s/inventory-api
-# The database Jobs live in jobs/ and run after this (see README). The Ingress is applied
-# separately, because it needs the caller's IP (see ingress.yaml).
+# The inventory API, its database Jobs and its policies on the network. Argo CD syncs this folder
+# (k8s/argocd/inventory-api.yaml). Not here, because their values exist only after Terraform runs:
+# the namespace and the two ConfigMaps (infra/terraform/platform), the Ingress and the
+# TargetGroupBinding (applied with envsubst, see docs/deploy.md).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: inventory
 
 resources:
-  - namespace.yaml
   - serviceaccounts.yaml
   - service.yaml
   - deployment.yaml
   - networkpolicy.yaml
-
-# Database settings from db.env, written from `terraform output` (git-ignored; see db.env.example).
-# A fixed name, because the Jobs in jobs/ read the same ConfigMap.
-configMapGenerator:
-  - name: inventory-db
-    envs:
-      - db.env
-  # Which IAM roles may call the API, and with which scope (git-ignored; see auth.env.example).
-  - name: inventory-auth
-    envs:
-      - auth.env
-generatorOptions:
-  disableNameSuffixHash: true
+  - jobs
 
 # The one place that decides which image runs. CI tags each image with its commit SHA;
 # the digest pins the exact bytes CI scanned.

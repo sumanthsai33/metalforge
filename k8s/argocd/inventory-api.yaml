@@ -1,0 +1,19 @@
+# The inventory API. A merge to main that changes k8s/inventory-api is the deployment; a change made
+# by hand in the cluster is reverted (selfHeal).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: inventory-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sumanthsai33/metalforge.git
+    targetRevision: main
+    path: k8s/inventory-api
+  destination:
+    name: local-cluster
+    namespace: inventory
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 5, backoff: {duration: 20s, factor: 2, maxDuration: 3m}}

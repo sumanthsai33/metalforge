@@ -40,7 +40,7 @@ aws sso login --profile metalforge
 ```
 
 `bootstrap` and `ecr-oidc` are applied once and stay. The other layers are built for a
-session and destroyed after it: **they are billed by the hour** (about 0.30 USD an hour together).
+session and destroyed after it: **they are billed by the hour** (about 0.35 USD an hour together).
 
 The `eks` layer needs a git-ignored `infra/terraform/eks/terraform.tfvars`:
 
@@ -71,37 +71,33 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 
 ## Deploy the API
 
-The image is chosen in one place per bundle: `images:` in both `kustomization.yaml` files (the tag
-and digest CI pushed).
+Argo CD deploys from Git. The `platform` layer prepares what Git cannot hold (the namespace and the
+ConfigMaps with the database address and the role table), creates Argo CD and gives Kyverno its ECR
+role. It needs a git-ignored `infra/terraform/platform/terraform.tfvars`:
+
+```hcl
+argocd_admin_user = "<your Identity Center user name>"
+```
 
 ```bash
-# 1. Per-environment settings (git-ignored, no secrets). Each .example file shows the commands.
-cp k8s/inventory-api/db.env.example   k8s/inventory-api/db.env     # database host and name
-cp k8s/inventory-api/auth.env.example k8s/inventory-api/auth.env   # which IAM roles may call
+terraform -chdir=infra/terraform/platform init
+terraform -chdir=infra/terraform/platform plan -out=tfplan
+terraform -chdir=infra/terraform/platform apply tfplan
 
-# 2. The API. Pods start but stay unready until steps 3 and 4 have run.
-kubectl apply -k k8s/inventory-api
+# Once per cluster. After this, a merge to main is the deployment.
+kubectl apply -f k8s/argocd/kyverno.yaml
+kubectl apply -f k8s/argocd/policies.yaml
+kubectl apply -f k8s/argocd/inventory-api.yaml
 
-# 3. Once per database: roles and schema (everything in jobs/ except migrate).
-kubectl apply -k k8s/inventory-api/jobs -l 'job!=migrate'
-kubectl -n inventory wait --for=condition=complete job/db-bootstrap --timeout=180s
-
-# 4. Every deploy: migrations. The API pods turn ready by themselves.
-kubectl apply -k k8s/inventory-api/jobs
-kubectl -n inventory wait --for=condition=complete job/migrate --timeout=180s
-
-# 5. Let the load balancer controller fill the internal ALB's target group with the API pods
-#    (apply the fleet layer first: it creates the target group).
+# Two objects whose values change on every rebuild, applied by hand.
 TARGET_GROUP_ARN=$(terraform -chdir=infra/terraform/fleet output -raw target_group_arn) \
   envsubst < k8s/inventory-api/targetgroupbinding.yaml | kubectl apply -f -
-
-# 6. Public entry point, open to your IP only.
 ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" \
   envsubst < k8s/inventory-api/ingress.yaml | kubectl apply -f -
 ```
 
-Jobs cannot be changed once created: to run one again, `kubectl -n inventory delete job migrate`
-and apply again.
+The image is pinned in one place, `images:` in `k8s/inventory-api/kustomization.yaml`. On each sync
+Argo CD runs the bootstrap Job, then the migration Job, then updates the API.
 
 ## Call the API
 
@@ -121,7 +117,9 @@ curl -H "Authorization: $(.venv/bin/python -m app.signing --profile metalforge \
 Delete the Ingress first: its load balancer would block deleting the VPC.
 
 ```bash
+kubectl -n argocd delete application inventory-api policies kyverno
 kubectl -n inventory delete ingress inventory-api targetgroupbinding inventory-api-internal
+terraform -chdir=infra/terraform/platform destroy
 for layer in fleet data eks network; do
   terraform -chdir=infra/terraform/$layer plan -destroy -out=tfplan
   terraform -chdir=infra/terraform/$layer apply tfplan
