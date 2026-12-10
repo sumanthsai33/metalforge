@@ -27,6 +27,29 @@ Two gaps this work exposed:
 | Checkov had **never scanned the CI workflow**: it skips a file it cannot parse and says nothing | Its output had no workflow section at all | zizmor scans workflows. It found 3 places where the job token stayed on disk; all fixed |
 | GitHub provenance is not available to a private personal repository | The provenance step failed on the first run | Repository made public, after scanning all history for secrets |
 
+## Git is what changes the cluster, and only signed images run
+
+Argo CD (an EKS capability) deploys from this repository; Kyverno checks every pod in the API's
+namespace against the signature of `ci.yml` on `main`. Tried on the live cluster, with pods whose
+security settings were otherwise valid:
+
+| Pod image | Result |
+|---|---|
+| Signed by CI | **ran** |
+| Unsigned image from the same ECR repository | **refused**: `the image is not signed by the CI workflow of this repository` |
+| Public image from elsewhere | **refused**, same reason |
+
+| Measure | Result |
+|---|---|
+| Kyverno installed by Argo CD | 87 s to healthy |
+| API deployed by Argo CD: bootstrap Job, migrate Job, 2 pods | 55 s |
+| `git push` to the change being in the cluster, no `kubectl` | about 37 s |
+| Manual `kubectl scale` to 3 replicas | reverted to 2 in 2.5 s |
+
+One thing only the live cluster showed: Kyverno's reports controller, which re-checks running pods,
+was `OOMKilled` 4 times at the chart's 128 MiB limit. Blocking was not affected (a different
+controller). At 384 MiB it stayed up.
+
 ## Building the stack
 
 | Layer | Resources | Time |
@@ -36,7 +59,8 @@ Two gaps this work exposed:
 | `data` | 16 | about 11 min (almost all RDS) |
 | `fleet` | 16 | under 1 min (the group and the load balancer; servers boot in the background) |
 | Bootstrap Job, migrate Job, API pods ready | | 5 s, 10 s, 1 s |
-| Running cost | | about 0.30 USD an hour with the fleet, destroyed after each session |
+| `platform` | 11 | a few minutes (the first attempt failed while the new IAM role was still propagating) |
+| Running cost | | about 0.34 USD an hour with the fleet and Argo CD, destroyed after each session |
 
 ## Servers build themselves
 

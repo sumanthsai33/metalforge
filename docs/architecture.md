@@ -102,6 +102,9 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | NAT gateway's AZ fails | Private subnets lose outbound internet (STS and S3 stay reachable through endpoints) | Production: one NAT per AZ |
 | RDS AZ fails | Single-AZ: database down until restored from backup | Production: Multi-AZ standby |
 | A fixable CVE appears in the base image | The build turns red and nothing is pushed | Bump the base image or the upgrade line |
+| An unsigned or foreign image is deployed | Kyverno refuses the pod; the running version keeps serving | Fix the pin in Git so it names a signed digest |
+| Kyverno is down | The policy fails closed: no new API pods are admitted; running pods are unaffected | Automatic once Kyverno is back |
+| Someone changes the cluster by hand | Argo CD reverts it (measured 2.5 s). The two ConfigMaps are the exception: Terraform owns them | Make the change in Git |
 | Signing or verification fails (Sigstore or GitHub down) | The run turns red; the image is in ECR but unsigned, and is not pinned for deployment | Push again once the service is back. Tags are immutable, so use a new commit |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
