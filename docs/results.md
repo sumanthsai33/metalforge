@@ -1,6 +1,6 @@
 # Results
 
-Measured on the real stack in AWS `ap-south-1`, December 2026. All data is invented.
+Measured on the real stack in AWS `ap-south-1`, December 2026.
 
 ## Delivery and supply chain
 

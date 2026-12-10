@@ -1,10 +1,12 @@
 # MetalForge
 
-**A self-healing server fleet on AWS, built and run the way production platforms are.**
+**Machines die. MetalForge notices, replaces them and keeps the inventory true, with no human in the loop.**
 
-Declare the servers you want; the platform provisions them, keeps an inventory, watches their
-health and replaces the ones that die. EC2 stands in for bare-metal machines (the MaaS and
-cloud-init model). All data is invented.
+You declare the servers you want, in Git. A Kubernetes operator builds each one on AWS from a
+launch template and cloud-init, the server registers itself in an inventory, and when a machine
+dies, stops or hangs, the operator removes its record and brings up a replacement. Everything
+around it is built the way a production platform is: keyless, least-privilege, signed, GitOps,
+and measured on real infrastructure.
 
 [![CI](https://github.com/sumanthsai33/metalforge/actions/workflows/ci.yml/badge.svg)](https://github.com/sumanthsai33/metalforge/actions/workflows/ci.yml)
 ![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform&logoColor=white)
@@ -12,69 +14,114 @@ cloud-init model). All data is invented.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 
+## See it heal
+
+One server's instance is terminated from outside, and the operator takes over. Condensed from a
+live run on AWS; times count from the terminate call, notes on the right are the operator's events.
+
+```console
+$ aws ec2 terminate-instances --instance-ids i-07c5c33dcf19b4514
+$ kubectl -n fleet get server web-1 --watch
++1s    web-1   Ready          i-07c5c33dcf19b4514
++12s   web-1   Replacing                               the instance is shutting-down
++27s   web-1   Provisioning   i-010107b2d5b794cdb
++89s   web-1   Ready          i-010107b2d5b794cdb      registered itself in the inventory
+```
+
+The dead server's inventory record is gone, the new one is in, and the other server was untouched.
+
+## Architecture
+
 ```mermaid
 flowchart LR
   dev([Developer]) -->|git push| ci[GitHub Actions<br/>test · scan · build · sign]
   ci -->|OIDC, no keys| ecr[(ECR)]
-  caller([Caller with an IAM role]) -->|signed request| alb[Load balancer]
+  git[(Git: servers,<br/>apps, policies)] -->|Argo CD| eks
   subgraph aws[AWS VPC · 2 availability zones]
-    alb --> api[Inventory API on EKS<br/>2 replicas]
-    op[Server operator on EKS] -->|launch · replace| ec2[Servers<br/>cloud-init agent]
-    ec2 -->|register themselves| ialb[Internal load balancer] --> api
-    api -->|IAM token · TLS| rds[(RDS PostgreSQL<br/>private)]
-    api -->|who is calling?| sts[STS<br/>private endpoint]
+    subgraph eks[EKS]
+      op[Server operator]
+      api[Inventory API<br/>2 replicas]
+      kyv[Kyverno: signed<br/>images only]
+    end
+    op -->|launch · replace| ec2[Servers<br/>cloud-init agent]
+    ec2 -->|register with own IAM role| ialb[Internal ALB] --> api
+    op -->|check · remove records| api
+    api -->|IAM token · TLS| rds[(RDS PostgreSQL<br/>no internet route)]
   end
-  ecr -.->|image by digest| api
+  ecr -.->|image by digest| eks
 ```
 
-## Production practices, each one proven
-
-- **No secrets to steal.** CI pushes with GitHub OIDC, pods get AWS access through Pod Identity, the
-  database login is a 15-minute IAM token, and API callers prove their IAM role. There are no access
-  keys in GitHub and no passwords in the cluster.
-- **Least privilege, enforced and tested.** A read-only role gets `403` on every write. The app's
-  database user cannot drop, alter or create anything, and each pod's role can do exactly one thing.
-- **Security gates on every push.** 244 tests against a real PostgreSQL, a Trivy image scan and
-  Checkov over all infrastructure code. Any finding blocks the release. Images ship by digest.
-- **A signed supply chain.** Every image is signed with keyless cosign and carries an SBOM and build
-  provenance. The cluster refuses any image this pipeline did not sign. There is no signing key to leak.
-- **GitOps.** Argo CD deploys from Git, 37 s from push to cluster, and reverts manual changes.
-- **Locked-down network.** The database tier has no internet route, and namespaces deny all traffic
-  by default. API pods can reach only the database, DNS and a private STS endpoint.
-- **Dead servers are replaced.** A Kubernetes operator compares each declared `Server` with EC2: a
-  terminated or stopped machine is noticed within 10 s, replaced, and its inventory record removed.
-- **Failures stay contained, measured.** During a database reboot the API answers `503` (never `500`) and
-  recovers in about 20 s with zero restarts. Liveness and readiness are separate, so an outage never
-  causes a restart loop.
-- **Servers that build themselves.** A launch template and cloud-init boot each machine, which
-  reads its own cores, memory and disk and registers with its instance role in 51 s. A server can
-  change only its own record: one asking for another's gets `403`.
-- **Fails closed.** The API refuses to start without its auth settings, and schema migrations run
-  as a separate Job, never at startup.
-- **All infrastructure in code, cost-aware.** Terraform layers with remote state and locking. The
-  whole stack builds in about 25 minutes and is destroyed after every session.
+How the parts fit and what happens when each one fails: [docs/architecture.md](docs/architecture.md).
 
 ## Results
 
+All measured on the running stack in AWS, not estimated. Evidence in [docs/results.md](docs/results.md).
+
 | Measure | Result |
 |---|---|
-| CI pipeline: test, scan, build, push, sign, verify | 2 min 39 s |
-| Images signed, with SBOM and provenance | every push to `main`, verified in CI |
+| Instance terminated: noticed → replacement `Ready` | **10 s → 89 s** |
+| Instance stopped: noticed → replacement `Ready` | **5 s → 83 s** |
+| Machine hung but still "running": noticed → replaced | 7 min 19 s → 8 min 37 s (EC2 reports the hang after 7 min) |
+| New server declared in Git → registered and `Ready` | 66 s, no manual step |
 | Unsigned image deployed to the cluster | **refused** |
-| Push to Git until the change is in the cluster | about 37 s, no `kubectl` |
-| Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
+| `git push` → change running in the cluster | about 37 s, no `kubectl` |
+| Manual change made in the cluster | reverted by Argo CD in 2.5 s |
+| Database rebooted under the API | `503` only (never `500`), serving again in about 20 s, 0 restarts |
 | Static AWS keys / stored passwords | **0 / 0** |
-| Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` |
-| Read-only role trying to write | `403`, data unchanged |
-| New `Server` declared to registered and `Ready` | 66 s, with no manual step |
-| Instance terminated: noticed → replaced | 10 s → 89 s |
-| Machine hung but still "running": noticed → replaced | 7 min 19 s → 8 min 37 s |
-| One server editing another's record | `403` on read, edit and delete |
-| Database reboot | `503` only, serving again in about 20 s, 0 restarts |
-| Cost of authentication | about 24 ms per request |
-| Running cost | about 0.34 USD an hour, only while in use |
+| Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
+| CI: lint, 244 tests, scans, build, push, sign, verify | 2 min 39 s |
+| Running cost | about 0.34 USD an hour, built and destroyed every session |
 
-Full evidence in [docs/results.md](docs/results.md).
+## Engineering highlights
+
+**Self-healing**
+- **One owner for each server's life.** The operator launches, health-checks, replaces and cleans
+  up. Its decision is a pure function with 30 tests, separate from the code that acts on AWS.
+- **It knows when to stop.** Three replacements in 30 minutes marks a server `Failed` instead of
+  looping, and it never replaces anything when it cannot see the inventory.
+- **Blast radius in IAM, not in code.** The operator can launch only from one template and can
+  terminate only what it launched: asked to terminate an EKS node, AWS answers `UnauthorizedOperation`.
+
+**Security**
+- **No secrets anywhere.** CI uses GitHub OIDC, pods use Pod Identity, the database login is a
+  15-minute IAM token, and API callers prove their IAM role with a signed STS request.
+- **Least privilege, tested.** A read-only role gets `403` on every write; a server can change only
+  its own record; the app's database user cannot alter the schema.
+- **A signed supply chain.** Keyless cosign signatures, an SBOM and build provenance on every image.
+  The cluster refuses anything this pipeline did not sign; there is no signing key to leak.
+
+**Delivery and operations**
+- **GitOps.** Adding a server, an app change or a policy is a merge; Argo CD reverts manual drift.
+- **Gates that block.** Real-PostgreSQL tests, Trivy, Checkov and zizmor; any finding stops the release.
+- **Fails safe.** Liveness and readiness are separate, so a database outage never causes a restart
+  loop. The API refuses to start without its auth settings; migrations run as a Job, never at startup.
+- **All infrastructure in code.** Seven Terraform layers with remote state and locking; the whole
+  stack builds in about 30 minutes and is torn down after every session.
+
+## Hard problems along the way
+
+| Problem | How it showed up | What changed |
+|---|---|---|
+| A crashed server's record stayed in the inventory forever | After a crash: 3 records for 2 servers. Only a live machine could delete its own | The Auto Scaling group was replaced by the operator, which owns the whole lifecycle ([decision 015](docs/decisions.md#015--an-operator-owns-the-servers)) |
+| The security scanner had never scanned the CI workflow | Checkov skips a file it cannot parse, silently | zizmor added; it found 3 places where the job token stayed on disk |
+| Servers booted healthy but never registered | The OS's Python was 3.9; every test ran on 3.14 | cloud-init installs a pinned Python and `boto3` |
+| The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
+
+## Read the code
+
+Nine stops, in this order, cover the whole design:
+
+| # | File | What to look for |
+|---|---|---|
+| 1 | [app/controller/reconcile.py](app/controller/reconcile.py) | Every operator decision as one pure function: launch, adopt, replace, give up |
+| 2 | [app/controller/execute.py](app/controller/execute.py) | One pass: look at EC2 and the inventory, decide, act, record status |
+| 3 | [app/controller/main.py](app/controller/main.py) | Kopf wiring: timer, finalizer, delete handler, metrics |
+| 4 | [infra/terraform/platform/operator.tf](infra/terraform/platform/operator.tf) | The operator's IAM limits, written as conditions |
+| 5 | [app/auth.py](app/auth.py) and [app/access.py](app/access.py) | IAM identity without stored secrets; `read`, `write` and `self` scopes |
+| 6 | [cloud-init/node.yaml.tftpl](cloud-init/node.yaml.tftpl) | How a bare instance becomes a registered server |
+| 7 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Gates, keyless push, signing, SBOM, provenance, verification |
+| 8 | [k8s/policies/require-signed-images.yaml](k8s/policies/require-signed-images.yaml) | How the cluster tells this pipeline's images from any other |
+| 9 | [docs/decisions.md](docs/decisions.md) | Fifteen decisions: what was chosen, what it beat, what it costs |
 
 ## Tech stack
 
@@ -87,7 +134,7 @@ Full evidence in [docs/results.md](docs/results.md).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest                                                 # needs Docker
+.venv/bin/pytest                                                 # 244 tests, needs Docker
 METALFORGE_AUTH_DISABLED=true .venv/bin/uvicorn app.main:app --port 8000
 ```
 
@@ -96,32 +143,25 @@ Building it on AWS: [docs/deploy.md](docs/deploy.md).
 ## Repository
 
 ```
-app/             inventory API: storage, IAM authentication, metrics, JSON logs
-cloud-init/      what runs on each server at boot: first-boot template and registration agent
-tests/           200 tests, run against in-memory storage and a real PostgreSQL
-migrations/      Alembic schema migrations
-infra/terraform/ bootstrap · ecr-oidc · network · eks · data · fleet · platform
-k8s/             API bundle, database Jobs, NetworkPolicies, signature policy, Argo CD applications
-.github/         CI pipeline
-docs/            architecture · decisions · deploy · results
+app/               inventory API: storage, IAM authentication, metrics, JSON logs
+app/controller/    the server operator: decide, act, Kopf wiring
+cloud-init/        what runs on each server at boot: template and registration agent
+tests/             244 tests, against in-memory storage and a real PostgreSQL
+migrations/        Alembic schema migrations
+infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
+k8s/               API, operator, Server resources, policies, Argo CD applications
+docs/              architecture · decisions · deploy · results
 ```
 
 ## Roadmap
 
 - [x] Inventory API: containerised, non-root, metrics and structured logs
-- [x] CI/CD with security scanning and keyless push to ECR
+- [x] CI/CD with security gates and keyless push to ECR
 - [x] AWS foundation in Terraform: VPC, EKS, RDS
 - [x] PostgreSQL with migrations, IAM database login, API authentication by IAM role
-- [x] Servers from a launch template and cloud-init that register themselves with their own IAM role
-- [x] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
+- [x] Servers built from a launch template and cloud-init that register themselves
+- [x] GitOps with Argo CD, and a signed supply chain enforced in the cluster
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
-- [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki) and a game-day that proves each alert fires
+- [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
 - [ ] Private access only, and a 3-minute demo video
-
-## Documentation
-
-- [Architecture](docs/architecture.md): how the parts fit, and what happens when each one fails
-- [Design decisions](docs/decisions.md): what was chosen, what it beat, and what it costs
-- [Deploy](docs/deploy.md): run it locally or build it on AWS
-- [Results](docs/results.md): measurements and failure tests
