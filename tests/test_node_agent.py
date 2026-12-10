@@ -85,43 +85,6 @@ def test_registration_gives_up_when_the_api_never_comes_back() -> None:
         node_agent.register(api, INSTANCE, FACTS, attempts=3, sleep=no_sleep)
 
 
-@pytest.mark.parametrize("code", [204, 404])
-def test_deregistration_deletes_its_own_record(code: int, caplog: pytest.LogCaptureFixture) -> None:
-    api = FakeApi(code)
-
-    node_agent.deregister(api, INSTANCE)
-
-    assert api.calls == [("DELETE", "/servers/node-0a1b2c3d4e5f60001", None)]
-    assert "could not" not in caplog.text
-
-
-def test_a_failed_delete_is_logged_and_does_not_raise(caplog: pytest.LogCaptureFixture) -> None:
-    node_agent.deregister(FakeApi(403), INSTANCE)
-
-    assert "could not remove the record" in caplog.text
-
-
-def test_waiting_ends_only_when_the_group_terminates_the_instance() -> None:
-    states = iter(["InService", "InService", "Terminated"])
-    sleeps: list[float] = []
-
-    node_agent.wait_for_termination(lambda: next(states), sleep=sleeps.append)
-
-    assert len(sleeps) == 2
-
-
-def test_waiting_survives_a_metadata_hiccup() -> None:
-    answers: list[str | Exception] = [OSError("timeout"), "Terminated"]
-
-    def read() -> str:
-        answer = answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    node_agent.wait_for_termination(read, sleep=no_sleep)
-
-
 def test_machine_facts_reads_cores_memory_and_disk(tmp_path: Any) -> None:
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal:         949000 kB\nMemFree: 1 kB\n")

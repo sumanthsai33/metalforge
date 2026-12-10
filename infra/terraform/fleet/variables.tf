@@ -28,12 +28,6 @@ variable "state_bucket" {
   default     = "metalforge-s3-tfstate-532041935241"
 }
 
-variable "fleet_size" {
-  description = "Number of servers the Auto Scaling group keeps running."
-  type        = number
-  default     = 2
-}
-
 variable "instance_type" {
   description = "EC2 instance type of a server. The smallest that runs the agent."
   type        = string
@@ -50,10 +44,4 @@ variable "api_port" {
   description = "Port the inventory API pods listen on."
   type        = number
   default     = 8000
-}
-
-variable "termination_wait_seconds" {
-  description = "How long a terminating server may take to remove its inventory record before AWS terminates it anyway."
-  type        = number
-  default     = 120
 }

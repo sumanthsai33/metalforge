@@ -1,0 +1,56 @@
+# The server operator. Same image as the API, so CI signs it and Kyverno checks it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server-operator
+  namespace: fleet
+  annotations:
+    checkov.io/skip1: CKV_K8S_43=The digest is set by kustomization.yaml, not in this file.
+    checkov.io/skip2: CKV_K8S_14=The tag is set by kustomization.yaml, not in this file.
+    checkov.io/skip3: CKV_K8S_38=An operator needs its token to watch Server resources; RBAC limits it.
+    checkov.io/skip4: CKV_K8S_11=No CPU limit on purpose, to avoid CFS throttling.
+spec:
+  replicas: 1
+  # Never two operators at once: both would act on the same Server.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: server-operator}
+  template:
+    metadata:
+      labels: {app: server-operator}
+    spec:
+      serviceAccountName: server-operator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: operator
+          image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
+          imagePullPolicy: Always
+          command: ["/venv/bin/kopf", "run", "-m", "app.controller.main"]
+          args:
+            - --namespace=fleet
+            - --standalone
+            - --log-format=json
+            - --liveness=http://0.0.0.0:8080/healthz
+          envFrom:
+            - configMapRef: {name: server-operator} # from Terraform
+          env:
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          ports:
+            - {name: health, containerPort: 8080}
+            - {name: metrics, containerPort: 9000}
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            initialDelaySeconds: 10
+          readinessProbe:
+            httpGet: {path: /healthz, port: health}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}

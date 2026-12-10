@@ -12,6 +12,7 @@ from typing import Any
 
 import boto3
 import kopf
+from prometheus_client import Counter, start_http_server
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.controller.cloud import Cloud
@@ -21,6 +22,11 @@ from app.controller.reconcile import Finished, GiveUp, Launch, Retire
 
 RESOURCE = ("metalforge.dev", "v1alpha1", "servers")
 INTERVAL = 15.0  # seconds between looks at each Server
+METRICS_PORT = 9000
+
+LAUNCHES = Counter("metalforge_server_launches", "Instances launched")
+REPLACEMENTS = Counter("metalforge_server_replacements", "Instances replaced")
+GIVEN_UP = Counter("metalforge_server_given_up", "Servers marked Failed")
 
 
 class OperatorSettings(BaseSettings):
@@ -50,6 +56,7 @@ def configure(settings: kopf.OperatorSettings, **_: Any) -> None:
     # Kopf's own bookkeeping goes in annotations; .status holds only what is documented in the CRD.
     settings.persistence.progress_storage = kopf.AnnotationsProgressStorage()
     settings.persistence.diffbase_storage = kopf.AnnotationsDiffBaseStorage()
+    start_http_server(METRICS_PORT)  # /metrics; liveness is Kopf's own /healthz
 
 
 @kopf.timer(*RESOURCE, interval=INTERVAL)
@@ -69,10 +76,13 @@ def tick(
     )
     match result.action:
         case Launch():
+            LAUNCHES.inc()
             kopf.info(body, reason="Launched", message=f"launched {result.status.instance_id}")
         case Retire(instance_id, reason):
+            REPLACEMENTS.inc()
             kopf.warn(body, reason="Replacing", message=f"{instance_id}: {reason}")
         case GiveUp(reason):
+            GIVEN_UP.inc()
             kopf.warn(body, reason="Failed", message=reason)
         case _:
             logger.debug("%s", result.action)

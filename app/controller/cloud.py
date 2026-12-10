@@ -11,6 +11,9 @@ from app.controller.reconcile import Instance
 
 UID_TAG = "metalforge-server-uid"  # how an instance is found again if its ID was never saved
 _LIVE = ["pending", "running", "stopping", "stopped"]
+# Set on every instance by the operator itself. Its IAM role may launch only with these, and may
+# terminate only an instance carrying UID_TAG, so it can never touch an EKS node.
+_TAGS = {"Project": "metalforge", "Env": "dev", "ManagedBy": "metalforge-operator"}
 
 
 @dataclass(frozen=True)
@@ -63,8 +66,13 @@ class Cloud:
                 {
                     "ResourceType": "instance",
                     "Tags": [
-                        {"Key": UID_TAG, "Value": uid},
-                        {"Key": "metalforge-server", "Value": name},
+                        {"Key": key, "Value": value}
+                        for key, value in {
+                            **_TAGS,
+                            "Name": f"metalforge-ec2-{name}",
+                            "metalforge-server": name,
+                            UID_TAG: uid,
+                        }.items()
                     ],
                 }
             ],

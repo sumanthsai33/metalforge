@@ -1,6 +1,6 @@
 # The role every server runs as. The API recognises it by name ("<account>/metalforge-iam-node")
 # and gives it the `self` scope: a server may touch only its own record (decision 011).
-# Its AWS permissions are as small as the agent's needs: release its own termination.
+# The agent needs no AWS permissions: it only signs its identity.
 
 data "aws_iam_policy_document" "node_assume" {
   statement {
@@ -15,22 +15,8 @@ data "aws_iam_policy_document" "node_assume" {
 
 resource "aws_iam_role" "node" {
   name               = "${var.project}-iam-node"
-  description        = "Server instances: sign API requests, release own lifecycle hook"
+  description        = "Server instances: sign API requests"
   assume_role_policy = data.aws_iam_policy_document.node_assume.json
-}
-
-data "aws_iam_policy_document" "node" {
-  statement {
-    sid       = "ReleaseOwnTermination"
-    actions   = ["autoscaling:CompleteLifecycleAction"]
-    resources = [local.asg_arn]
-  }
-}
-
-resource "aws_iam_role_policy" "node" {
-  name   = "${var.project}-iam-node-lifecycle"
-  role   = aws_iam_role.node.id
-  policy = data.aws_iam_policy_document.node.json
 }
 
 # Shell access without SSH: no key pair, no inbound port. Session Manager reaches out from the

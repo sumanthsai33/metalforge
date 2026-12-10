@@ -1,6 +1,6 @@
 #cloud-config
 # A server's first boot. Rendered by Terraform (infra/terraform/fleet/launch.tf) into the launch
-# template. It installs the registration agent and starts two services; nothing here is secret.
+# template. It installs the registration agent and starts it; nothing here is secret.
 # The agent shares code with the API, which needs Python 3.11 or newer; the image's own python3
 # is 3.9. boto3 is pinned to the version the API runs (requirements.txt).
 packages:
@@ -33,26 +33,9 @@ write_files:
       RemainAfterExit=true
       EnvironmentFile=/etc/metalforge/node.env
       Environment=PYTHONPATH=/opt/metalforge
-      ExecStart=/usr/bin/python3.12 /opt/metalforge/node_agent.py register
+      ExecStart=/usr/bin/python3.12 /opt/metalforge/node_agent.py
       Restart=on-failure
       RestartSec=30
-
-      [Install]
-      WantedBy=multi-user.target
-  # Runs for the life of the server and acts only when the Auto Scaling group terminates it.
-  - path: /etc/systemd/system/metalforge-deregister.service
-    content: |
-      [Unit]
-      Description=Remove this server's inventory record when it is terminated
-      After=network-online.target
-      Wants=network-online.target
-
-      [Service]
-      EnvironmentFile=/etc/metalforge/node.env
-      Environment=PYTHONPATH=/opt/metalforge
-      ExecStart=/usr/bin/python3.12 /opt/metalforge/node_agent.py deregister
-      Restart=on-failure
-      RestartSec=10
 
       [Install]
       WantedBy=multi-user.target
@@ -60,4 +43,4 @@ write_files:
 runcmd:
   - python3.12 -m pip install --quiet --no-cache-dir boto3==${boto3_version}
   - systemctl daemon-reload
-  - systemctl enable --now metalforge-register.service metalforge-deregister.service
+  - systemctl enable --now metalforge-register.service

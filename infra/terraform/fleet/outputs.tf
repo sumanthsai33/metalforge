@@ -13,7 +13,22 @@ output "node_role_name" {
   value       = aws_iam_role.node.name
 }
 
-output "asg_name" {
-  description = "Auto Scaling group that keeps the servers running."
-  value       = aws_autoscaling_group.nodes.name
+output "launch_template_name" {
+  description = "Launch template the operator starts servers from."
+  value       = aws_launch_template.node.name
+}
+
+output "launch_template_arn" {
+  description = "Limits the operator's permission to launching from this template only."
+  value       = aws_launch_template.node.arn
+}
+
+output "node_role_arn" {
+  description = "The only role the operator may hand to an instance."
+  value       = aws_iam_role.node.arn
+}
+
+output "subnet_ids" {
+  description = "Private subnets the operator spreads servers over."
+  value       = local.network.private_subnet_ids
 }

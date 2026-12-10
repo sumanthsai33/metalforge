@@ -39,6 +39,7 @@ resource "kubernetes_config_map_v1" "auth" {
       {
         "${local.account_id}/${local.db.api_reader_role_name}" = "read"
         "${local.account_id}/${local.fleet.node_role_name}"    = "self"
+        "${local.account_id}/${aws_iam_role.operator.name}"    = "write" # removes dead servers' records
       },
     ))
   }

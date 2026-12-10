@@ -7,7 +7,7 @@ Needs Python 3.14 and Docker (the tests start a throwaway PostgreSQL).
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest                                   # 200 tests, about 8 s
+.venv/bin/pytest                                   # 244 tests, about 8 s
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
@@ -72,8 +72,8 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 ## Deploy the API
 
 Argo CD deploys from Git. The `platform` layer prepares what Git cannot hold (the namespace and the
-ConfigMaps with the database address and the role table), creates Argo CD and gives Kyverno its ECR
-role. It needs a git-ignored `infra/terraform/platform/terraform.tfvars`:
+ConfigMaps with the database address and the role table), creates Argo CD and gives Kyverno and the
+server operator their AWS roles. It needs a git-ignored `infra/terraform/platform/terraform.tfvars`:
 
 ```hcl
 argocd_admin_user = "<your Identity Center user name>"
@@ -99,6 +99,16 @@ ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" \
 The image is pinned in one place, `images:` in `k8s/inventory-api/kustomization.yaml`. On each sync
 Argo CD runs the bootstrap Job, then the migration Job, then updates the API.
 
+## Servers
+
+```bash
+kubectl apply -f k8s/argocd/operator.yaml
+kubectl apply -f k8s/argocd/servers.yaml
+kubectl -n fleet get servers          # PHASE goes Provisioning -> Ready
+```
+
+To add or remove a machine, add or remove a file in `k8s/servers/` and merge.
+
 ## Call the API
 
 Every `/servers` call needs a header built from AWS credentials you already have. It is valid for
@@ -114,10 +124,22 @@ curl -H "Authorization: $(.venv/bin/python -m app.signing --profile metalforge \
 
 ## Tear down
 
-Delete the Ingress first: its load balancer would block deleting the VPC.
+**Servers first.** Only the operator can remove their instances, so this must finish while the
+cluster and the API are still running. Deleting the Argo CD application first stops it from
+recreating them.
 
 ```bash
-kubectl -n argocd delete application inventory-api policies kyverno
+kubectl -n argocd delete application servers
+kubectl -n fleet delete servers --all --timeout=5m   # waits until the instances are terminated
+aws ec2 describe-instances --profile metalforge --region ap-south-1 \
+  --filters Name=tag-key,Values=metalforge-server-uid Name=instance-state-name,Values=pending,running,stopping,stopped \
+  --query 'Reservations[].Instances[].InstanceId'      # must print []
+```
+
+Then the Ingress, whose load balancer would block deleting the VPC, and the layers:
+
+```bash
+kubectl -n argocd delete application operator inventory-api policies kyverno
 kubectl -n inventory delete ingress inventory-api targetgroupbinding inventory-api-internal
 terraform -chdir=infra/terraform/platform destroy
 for layer in fleet data eks network; do

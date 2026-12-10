@@ -1,11 +1,7 @@
-"""What runs on every server: register with the inventory API on boot, remove the record on
-termination (decision 011).
+"""What runs on every server: register with the inventory API on boot.
 
-Two commands, each run by a systemd service that cloud-init installs:
-
-    register     boot: describe this machine and create (or refresh) its inventory record
-    deregister   waits until the Auto Scaling group has decided to terminate this instance,
-                 deletes the record, then lets the termination go ahead
+cloud-init installs it as a systemd service. Removing the record is the operator's job
+(app/controller): a server that has crashed cannot clean up after itself.
 
 The API identifies the caller from the instance role's signed identity, so nothing here is a
 secret, and the record's owner is this instance whatever name it picks.
@@ -20,8 +16,6 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any
-
-import boto3
 
 from app.logs import JsonFormatter
 from app.signing import authorization_header
@@ -48,7 +42,7 @@ def imds(path: str) -> str:
 
 
 def record_name(instance_id: str) -> str:
-    """Derived from the instance ID, so `deregister` finds the record without storing anything."""
+    """Derived from the instance ID, so the operator finds the record without storing anything."""
     return f"node-{instance_id.removeprefix('i-')}"
 
 
@@ -121,63 +115,15 @@ def register(
     raise SystemExit("could not register: the API stayed unavailable")
 
 
-def deregister(send: Send, instance_id: str) -> None:
-    """Remove this instance's record. A record that is already gone is a success."""
-    code, _ = send("DELETE", f"/servers/{record_name(instance_id)}", None)
-    if code not in (204, 404):
-        # The termination must not hang on this: the operator reconciles what is left behind.
-        logger.error("could not remove the record", extra={"status_code": code})
-    else:
-        logger.info("record removed", extra={"status_code": code})
-
-
-def wait_for_termination(
-    read_state: Callable[[], str], sleep: Callable[[float], None] = time.sleep
-) -> None:
-    """Return when the Auto Scaling group has begun terminating this instance.
-
-    With a lifecycle hook the instance then waits in Terminating:Wait, which gives this agent time
-    to finish. The instance learns of it from its own metadata, so no network call is needed.
-    """
-    while True:
-        try:
-            if read_state() == "Terminated":
-                return
-        except (urllib.error.URLError, OSError) as error:
-            logger.warning("metadata unavailable", extra={"reason": str(error)})
-        sleep(5)
-
-
-def complete_hook(region: str, group: str, hook: str, instance_id: str) -> None:
-    boto3.client("autoscaling", region_name=region).complete_lifecycle_action(
-        AutoScalingGroupName=group,
-        LifecycleHookName=hook,
-        InstanceId=instance_id,
-        LifecycleActionResult="CONTINUE",
-    )
-    logger.info("termination released")
-
-
-def main(argv: list[str] | None = None) -> None:
-    command = (argv if argv is not None else sys.argv[1:]) or [""]
+def main() -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
-    if command[0] not in ("register", "deregister"):
-        raise SystemExit("usage: node_agent.py register | deregister")
 
     # Written by cloud-init from the Terraform outputs; see cloud-init/node.yaml.tftpl.
     region, audience = os.environ["REGION"], os.environ["AUDIENCE"]
     send = make_sender(os.environ["API_URL"], region, audience)
-    instance_id = imds("instance-id")
-    if command[0] == "register":
-        register(send, instance_id, machine_facts())
-        return
-    wait_for_termination(lambda: imds("autoscaling/target-lifecycle-state"))
-    try:
-        deregister(send, instance_id)
-    finally:
-        complete_hook(region, os.environ["ASG_NAME"], os.environ["HOOK_NAME"], instance_id)
+    register(send, imds("instance-id"), machine_facts())
 
 
 if __name__ == "__main__":

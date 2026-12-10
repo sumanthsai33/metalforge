@@ -1,0 +1,50 @@
+# What the operator may do in Kubernetes: read Server resources and write their status, in its own
+# namespace only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: server-operator # its AWS role comes from Pod Identity (infra/terraform/platform)
+  namespace: fleet
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: server-operator
+  namespace: fleet
+rules:
+  - apiGroups: [metalforge.dev]
+    resources: [servers, servers/status]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: server-operator
+  namespace: fleet
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: server-operator}
+subjects:
+  - {kind: ServiceAccount, name: server-operator, namespace: fleet}
+---
+# Kopf also watches for changes to resource types and namespaces; read-only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: metalforge-server-operator
+rules:
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: metalforge-server-operator
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: metalforge-server-operator}
+subjects:
+  - {kind: ServiceAccount, name: server-operator, namespace: fleet}

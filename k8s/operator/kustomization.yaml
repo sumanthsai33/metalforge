@@ -1,0 +1,16 @@
+# The server operator and its resource type. Argo CD syncs this folder (k8s/argocd/operator.yaml).
+# Its namespace, ConfigMap and AWS role come from infra/terraform/platform.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - crd.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - networkpolicy.yaml
+
+# Keep in step with ../inventory-api/kustomization.yaml (tests/test_manifests.py checks it).
+images:
+  - name: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
+    newTag: 577d227ae5304d7b3c4b1992d5e65d9cb3c99729
+    digest: sha256:7ae62745b94d9ec5c7dd8ceb0588f45f151aa343c9475a907bd5c8678af5e4ba

@@ -15,9 +15,10 @@ flowchart LR
     subgraph private[Private subnets · EKS]
       api[Inventory API<br/>2 replicas]
       jobs[Bootstrap and<br/>migrate Jobs]
+      op[Server operator]
     end
-    subgraph fleet[Servers · Auto Scaling group]
-      ec2[2 × EC2<br/>cloud-init agent]
+    subgraph fleet[Servers]
+      ec2[One EC2 per Server<br/>cloud-init agent]
     end
     subgraph db[Database subnets · no internet route]
       rds[(RDS PostgreSQL)]
@@ -26,6 +27,8 @@ flowchart LR
   end
 
   alb --> api
+  op -->|launch · terminate| ec2
+  op -->|check · remove records| api
   ec2 -->|register · own record only| ialb[Internal ALB]
   ialb --> api
   api -->|IAM token · TLS| rds
@@ -47,13 +50,30 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 200 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 244 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
 4. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned.
 5. A bootstrap Job sets up database roles (once), a migrate Job applies schema changes (every
    deploy), and API pods turn ready by themselves once the schema is in place.
+
+## Server operator
+
+A server is a Kubernetes resource (`kubectl -n fleet get servers`), kept in Git under `k8s/servers/`.
+The operator looks at each one every 15 s and compares it with EC2 and the inventory:
+
+| What it sees | What it does |
+|---|---|
+| No instance | Launches one from the launch template |
+| Instance stopped or terminated | Removes the record and launches a replacement |
+| Status checks failing for 2 min, or never registered within 5 min | Replaces it |
+| 3 replacements in 30 min | Stops and marks the server `Failed`, until its spec is changed |
+| API unreachable, or a registered record has gone | Reports it, replaces nothing |
+| `Server` deleted | Terminates the instance and removes the record, then lets the resource go |
+
+The decision is a pure function (`app/controller/reconcile.py`), separate from the code that acts.
+Its IAM role can launch only from the fleet's template and can terminate only what it launched.
 
 ## API
 
@@ -81,8 +101,8 @@ Terraform in `infra/terraform/`, one directory and one state file per layer:
 | `network` | VPC, subnets, NAT gateway, S3 and STS endpoints, flow logs | per session |
 | `eks` | EKS cluster, Spot node group, add-ons, KMS key, controller role | per session |
 | `data` | RDS PostgreSQL, Pod Identity roles for each workload, read-only caller role | per session |
-| `fleet` | Launch template, Auto Scaling group with a termination hook, instance role, internal ALB | per session |
-| `platform` | Namespace and ConfigMaps, Argo CD (EKS capability), Kyverno's ECR role | per session |
+| `fleet` | Launch template, instance role, security groups, internal ALB | per session |
+| `platform` | Namespaces and ConfigMaps, Argo CD (EKS capability), the operator's and Kyverno's roles | per session |
 
 A server (scope `self`) is tied to the EC2 instance ID in its signed identity: it may read, change
 or delete only the record carrying that ID ([decision 011](decisions.md#011--a-server-may-change-only-its-own-record)).
@@ -108,8 +128,11 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | Signing or verification fails (Sigstore or GitHub down) | The run turns red; the image is in ECR but unsigned, and is not pinned for deployment | Push again once the service is back. Tags are immutable, so use a new commit |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
-| An instance crashes | The group replaces it within seconds, but its record stays: only a live instance can delete its own | Phase 6 operator reconciles the inventory against EC2 ([results](results.md#terminating-a-server)) |
-| The agent hangs on termination | The lifecycle hook times out after 120 s and AWS terminates the instance anyway | Automatic: a stuck agent cannot stop the fleet from replacing machines |
+| An instance dies or fails its status checks | The operator removes the record and launches a replacement | Automatic |
+| Replacements keep failing | After 3 in 30 min the server is marked `Failed` and left alone | Fix the cause, then change the `Server`'s spec |
+| The operator is down | Servers keep running; nothing is launched or replaced | Kubernetes restarts it; it reads the current state again |
+| EC2 API unreachable | The operator acts on nothing it could not see and tries again | Automatic |
+| Cluster destroyed while `Server` resources exist | Their instances keep running, and billing | Delete the servers first ([tear down](deploy.md#tear-down)) |
 | The API is down while a server boots | The agent retries with growing pauses for about 13 min, then exits and systemd restarts it | Automatic once the API is back |
 | An instance role not in the role table | `403` on every call; the agent stops retrying | Add `<account>/metalforge-iam-node` as `self` |
 | An Ingress left behind before destroy | Its ALB blocks VPC deletion | Delete Ingresses first, then destroy `data`, `eks`, `network` |

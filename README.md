@@ -19,7 +19,8 @@ flowchart LR
   caller([Caller with an IAM role]) -->|signed request| alb[Load balancer]
   subgraph aws[AWS VPC · 2 availability zones]
     alb --> api[Inventory API on EKS<br/>2 replicas]
-    ec2[Servers · Auto Scaling group<br/>cloud-init agent] -->|register themselves| ialb[Internal load balancer] --> api
+    op[Server operator on EKS] -->|launch · replace| ec2[Servers<br/>cloud-init agent]
+    ec2 -->|register themselves| ialb[Internal load balancer] --> api
     api -->|IAM token · TLS| rds[(RDS PostgreSQL<br/>private)]
     api -->|who is calling?| sts[STS<br/>private endpoint]
   end
@@ -33,7 +34,7 @@ flowchart LR
   keys in GitHub and no passwords in the cluster.
 - **Least privilege, enforced and tested.** A read-only role gets `403` on every write. The app's
   database user cannot drop, alter or create anything, and each pod's role can do exactly one thing.
-- **Security gates on every push.** 200 tests against a real PostgreSQL, a Trivy image scan and
+- **Security gates on every push.** 244 tests against a real PostgreSQL, a Trivy image scan and
   Checkov over all infrastructure code. Any finding blocks the release. Images ship by digest.
 - **A signed supply chain.** Every image is signed with keyless cosign and carries an SBOM and build
   provenance. The cluster refuses any image this pipeline did not sign. There is no signing key to leak.
@@ -73,10 +74,10 @@ Full evidence in [docs/results.md](docs/results.md).
 
 ## Tech stack
 
-**AWS** VPC · EC2 Auto Scaling · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
+**AWS** VPC · EC2 · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
-**Application** Python · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
+**Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
 
 ## Quick start
 

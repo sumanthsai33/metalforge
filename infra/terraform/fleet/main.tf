@@ -1,5 +1,5 @@
-# The server fleet (Phase 4): an Auto Scaling group of small EC2 instances that register
-# themselves in the inventory API. EC2 stands in for bare-metal machines.
+# What a server is made from (Phase 4), for the operator to launch (Phase 6): the launch template,
+# the instance role and the internal load balancer. EC2 stands in for bare-metal machines.
 #
 # Subnets and the cluster security group come from the other layers' state.
 data "terraform_remote_state" "network" {
@@ -29,9 +29,4 @@ locals {
   network    = data.terraform_remote_state.network.outputs
   eks        = data.terraform_remote_state.eks.outputs
 
-  # Names are fixed strings so the instance role can be limited to this one group's ARN
-  # without a dependency cycle (the group's launch template needs the role).
-  asg_name  = "${var.project}-asg-nodes"
-  hook_name = "${var.project}-hook-terminating"
-  asg_arn   = "arn:aws:autoscaling:${var.region}:${local.account_id}:autoScalingGroup:*:autoScalingGroupName/${local.asg_name}"
 }

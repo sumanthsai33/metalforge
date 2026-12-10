@@ -1,0 +1,7 @@
+# One machine that must exist. Delete this file and the operator removes the machine.
+apiVersion: metalforge.dev/v1alpha1
+kind: Server
+metadata:
+  name: web-1
+  namespace: fleet
+spec: {}

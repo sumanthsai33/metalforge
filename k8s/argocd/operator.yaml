@@ -1,0 +1,18 @@
+# The server operator (app/controller).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: operator
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sumanthsai33/metalforge.git
+    targetRevision: main
+    path: k8s/operator
+  destination:
+    name: local-cluster
+    namespace: fleet
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 10, backoff: {duration: 20s, factor: 2, maxDuration: 3m}}

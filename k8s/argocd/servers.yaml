@@ -1,0 +1,19 @@
+# Which servers should exist. Adding or removing a file in k8s/servers is how the fleet changes.
+# To tear down, delete this Application and then the Servers, and wait, before destroying anything.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: servers
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sumanthsai33/metalforge.git
+    targetRevision: main
+    path: k8s/servers
+  destination:
+    name: local-cluster
+    namespace: fleet
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 10, backoff: {duration: 20s, factor: 2, maxDuration: 3m}}
