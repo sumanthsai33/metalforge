@@ -74,6 +74,7 @@ The operator looks at each one every 15 s and compares it with EC2 and the inven
 
 The decision is a pure function (`app/controller/reconcile.py`), separate from the code that acts.
 Its IAM role can launch only from the fleet's template and can terminate only what it launched.
+Why an operator and not an Auto Scaling group: [decision 015](decisions.md#015--an-operator-owns-the-servers).
 
 ## API
 

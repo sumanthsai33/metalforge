@@ -15,6 +15,7 @@ costs. Code comments refer to these by number.
 | [008](#008--migrations-as-a-job-readiness-that-checks-the-schema) | Migrations as a Job; readiness checks the schema | Migrations at startup or in an init container |
 | [009](#009--database-roles-and-iam-login) | Three database roles, IAM token login | One shared user with a password |
 | [010](#010--api-authentication-by-aws-iam-role) | API callers authenticated by their IAM role | API keys, mTLS |
+| [015](#015--an-operator-owns-the-servers) | A Kubernetes operator launches and replaces servers | An Auto Scaling group |
 
 ---
 
@@ -208,3 +209,21 @@ its Jobs, NetworkPolicies, Kyverno and its policy) comes from Git, and manual ch
 public repository), and a secrets operator (another component for values that are not secrets).
 **Cost:** the two ConfigMaps are outside GitOps: Argo CD does not revert a manual edit to them; the
 next `terraform apply` does. The Ingress and the TargetGroupBinding are still applied by hand.
+
+## 015 · An operator owns the servers
+
+**Problem:** the Auto Scaling group replaced a dead instance, but knew nothing about the inventory:
+the dead server's record stayed, because only a live server could delete its own. And a group of
+identical, interchangeable instances is not how a fleet of named machines behaves.
+**Chosen:** each machine is a `Server` resource in Git, and an operator (Python, Kopf) compares it
+with EC2 and the inventory, launching and replacing instances itself.
+- One owner for the whole life of a server: launch, health, record removal, replacement.
+- The decision is a pure function, tested without AWS or a cluster.
+- It stops after 3 replacements in 30 minutes, and replaces nothing when it cannot see the API.
+
+**Over:** keeping the group and adding a cleanup Lambda on its events (two sources of truth, and no
+say in when to stop replacing), and Cluster API or Crossplane (they hide the reconciliation loop
+this project is meant to show).
+**Cost:** code to own that AWS ran before. Nothing replaces servers while the operator is down, and
+it cannot run without the cluster. Tearing down means deleting the servers first.
+
