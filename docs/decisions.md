@@ -15,6 +15,10 @@ costs. Code comments refer to these by number.
 | [008](#008--migrations-as-a-job-readiness-that-checks-the-schema) | Migrations as a Job; readiness checks the schema | Migrations at startup or in an init container |
 | [009](#009--database-roles-and-iam-login) | Three database roles, IAM token login | One shared user with a password |
 | [010](#010--api-authentication-by-aws-iam-role) | API callers authenticated by their IAM role | API keys, mTLS |
+| [011](#011--a-server-may-change-only-its-own-record) | A server may change only its own record | A shared write role for all servers |
+| [012](#012--an-internal-load-balancer-for-the-servers) | An internal load balancer for the servers | Allowing the NAT's public IP |
+| [013](#013--keyless-image-signing) | Keyless cosign signing in CI | A cosign key pair or a KMS key |
+| [014](#014--terraform-owns-the-per-environment-settings-argo-cd-the-rest) | Terraform owns per-environment settings, Argo CD the rest | Committing the values to Git |
 | [015](#015--an-operator-owns-the-servers) | A Kubernetes operator launches and replaces servers | An Auto Scaling group |
 
 ---
