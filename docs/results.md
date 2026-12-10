@@ -97,9 +97,9 @@ Sent from inside server A, with its own instance role, against server B's record
 | Stuck agent: the lifecycle hook is never released | never | 120 s (hook timeout, then AWS proceeds) | at once |
 | **Crash:** terminated from EC2, no chance to clean up | **never: record stays** | about 140 s (hook timeout) | under 16 s |
 
-The last row is the known gap: after a crash the inventory lists 3 records for 2 servers. Only a
-live instance can delete its own record, so the operator (reconciling the inventory against EC2)
-has to remove the stale one.
+The last row was the gap: after a crash the inventory listed 3 records for 2 servers, because only
+a live instance could delete its own. These are measurements of the Auto Scaling group that the
+[operator has since replaced](#the-operator-replaces-dead-servers).
 
 ### A bug the tests could not see
 
@@ -108,6 +108,34 @@ crashed on start: the image's own `python3` is 3.9 and the code needs 3.11 or ne
 (`datetime.UTC`). Every unit test passed because they run on 3.14. The fix: cloud-init installs
 Python 3.12 and the same `boto3` version the API runs. The two broken servers were replaced
 through the group, which was also the first run of the stuck-agent case above.
+
+## The operator replaces dead servers
+
+Run on AWS on 2026-12-10 with two `Server` resources. Times start when the failure was caused.
+
+| What was done | Noticed after | Replacement `Ready` after | Old record |
+|---|---|---|---|
+| Instance terminated from EC2 | 10 s | 89 s | removed |
+| Instance stopped | 5 s | 83 s | removed |
+| Network cut inside the instance (still "running") | 7 min 19 s | 8 min 37 s | removed |
+
+| Other cases | Result |
+|---|---|
+| Two `Server` resources created | both `Ready` in 66 s |
+| Operator pod deleted | same two instances afterwards, nothing new launched |
+| Both `Server` resources deleted | instances and records gone in 12 s |
+| Operator's role: terminate an EKS node (EC2 dry run) | `UnauthorizedOperation` |
+| Operator's role: terminate its own server (EC2 dry run) | allowed |
+
+**The hung machine is slow because EC2 is.** EC2 first reported the failed status check about
+7 minutes after the network was cut, and the operator acted 4 s later. Its own 2-minute wait added
+nothing, since EC2 dates the failure from when it began. Detecting this sooner needs a heartbeat
+from the server itself.
+
+**Two bugs only the cluster showed.** The operator crash-looped on first deploy: the `kopf` command
+did not put the application on Python's import path, and Kopf needs a user name that uid 10001
+does not have. The local test had supplied both by accident. It now runs the real image with the
+real Deployment before a deploy.
 
 ## Replicas share one inventory
 

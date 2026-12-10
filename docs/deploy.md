@@ -140,7 +140,7 @@ Then the Ingress, whose load balancer would block deleting the VPC, and the laye
 
 ```bash
 kubectl -n argocd delete application operator inventory-api policies kyverno
-kubectl -n inventory delete ingress inventory-api targetgroupbinding inventory-api-internal
+kubectl -n inventory delete ingress/inventory-api targetgroupbinding/inventory-api-internal
 terraform -chdir=infra/terraform/platform destroy
 for layer in fleet data eks network; do
   terraform -chdir=infra/terraform/$layer plan -destroy -out=tfplan

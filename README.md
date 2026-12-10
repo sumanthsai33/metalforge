@@ -41,7 +41,9 @@ flowchart LR
 - **GitOps.** Argo CD deploys from Git, 37 s from push to cluster, and reverts manual changes.
 - **Locked-down network.** The database tier has no internet route, and namespaces deny all traffic
   by default. API pods can reach only the database, DNS and a private STS endpoint.
-- **Self-healing, measured.** During a database reboot the API answers `503` (never `500`) and
+- **Dead servers are replaced.** A Kubernetes operator compares each declared `Server` with EC2: a
+  terminated or stopped machine is noticed within 10 s, replaced, and its inventory record removed.
+- **Failures stay contained, measured.** During a database reboot the API answers `503` (never `500`) and
   recovers in about 20 s with zero restarts. Liveness and readiness are separate, so an outage never
   causes a restart loop.
 - **Servers that build themselves.** A launch template and cloud-init boot each machine, which
@@ -64,7 +66,9 @@ flowchart LR
 | Static AWS keys / stored passwords | **0 / 0** |
 | Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` |
 | Read-only role trying to write | `403`, data unchanged |
-| Server launched to registered in the inventory | 51 s, with no manual step |
+| New `Server` declared to registered and `Ready` | 66 s, with no manual step |
+| Instance terminated: noticed → replaced | 10 s → 89 s |
+| Machine hung but still "running": noticed → replaced | 7 min 19 s → 8 min 37 s |
 | One server editing another's record | `403` on read, edit and delete |
 | Database reboot | `503` only, serving again in about 20 s, 0 restarts |
 | Cost of authentication | about 24 ms per request |
@@ -110,7 +114,7 @@ docs/            architecture · decisions · deploy · results
 - [x] PostgreSQL with migrations, IAM database login, API authentication by IAM role
 - [x] Servers from a launch template and cloud-init that register themselves with their own IAM role
 - [x] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
-- [ ] Server operator: a custom resource and reconciliation loop that replaces dead servers
+- [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki) and a game-day that proves each alert fires
 - [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
 - [ ] Private access only, and a 3-minute demo video
