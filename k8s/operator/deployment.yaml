@@ -29,7 +29,8 @@ spec:
         - name: operator
           image: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
           imagePullPolicy: Always
-          command: ["/venv/bin/kopf", "run", "-m", "app.controller.main"]
+          # python -m, not the kopf script: it puts the working directory (and so app/) on the path.
+          command: ["/venv/bin/python", "-m", "kopf", "run", "-m", "app.controller.main"]
           args:
             - --namespace=fleet
             - --standalone
@@ -39,6 +40,7 @@ spec:
             - configMapRef: {name: server-operator} # from Terraform
           env:
             - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: USER, value: operator} # Kopf wants a name; uid 10001 has none
           ports:
             - {name: health, containerPort: 8080}
             - {name: metrics, containerPort: 9000}
