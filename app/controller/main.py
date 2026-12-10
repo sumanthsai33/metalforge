@@ -1,0 +1,107 @@
+"""The Kopf layer: Kubernetes calls these functions, and they run one pass (execute.py).
+
+    kopf run -m app.controller.main --namespace fleet --log-format json
+
+Kopf watches the `Server` resources, calls `tick` for each on a timer and `delete` when one is
+removed, and holds a finalizer so a resource cannot disappear while its instance still exists.
+"""
+
+from datetime import UTC, datetime
+from functools import cache
+from typing import Any
+
+import boto3
+import kopf
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.controller.cloud import Cloud
+from app.controller.execute import from_resource, run_once, to_resource
+from app.controller.inventory import Inventory
+from app.controller.reconcile import Finished, GiveUp, Launch, Retire
+
+RESOURCE = ("metalforge.dev", "v1alpha1", "servers")
+INTERVAL = 15.0  # seconds between looks at each Server
+
+
+class OperatorSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="METALFORGE_")
+
+    aws_region: str = "ap-south-1"
+    api_url: str
+    auth_audience: str = "metalforge-inventory-api"
+    launch_template: str
+    subnet_ids: list[str]
+
+
+@cache
+def clients() -> tuple[Cloud, Inventory]:
+    """Built on first use, so importing this module needs no AWS and no settings."""
+    settings = OperatorSettings()  # type: ignore[call-arg]
+    ec2 = boto3.client("ec2", region_name=settings.aws_region)
+    return (
+        Cloud(ec2, settings.launch_template, settings.subnet_ids),
+        Inventory(settings.api_url, settings.aws_region, settings.auth_audience),
+    )
+
+
+@kopf.on.startup()
+def configure(settings: kopf.OperatorSettings, **_: Any) -> None:
+    settings.persistence.finalizer = "metalforge.dev/instance"
+    # Kopf's own bookkeeping goes in annotations; .status holds only what is documented in the CRD.
+    settings.persistence.progress_storage = kopf.AnnotationsProgressStorage()
+    settings.persistence.diffbase_storage = kopf.AnnotationsDiffBaseStorage()
+
+
+@kopf.timer(*RESOURCE, interval=INTERVAL)
+def tick(
+    uid: str,
+    name: str,
+    spec: dict[str, Any],
+    status: dict[str, Any],
+    body: dict[str, Any],
+    patch: Any,
+    logger: Any,
+    **_: Any,
+) -> None:
+    cloud, inventory = clients()
+    result = run_once(
+        uid, name, dict(spec), from_resource(dict(status)), cloud, inventory, datetime.now(UTC)
+    )
+    match result.action:
+        case Launch():
+            kopf.info(body, reason="Launched", message=f"launched {result.status.instance_id}")
+        case Retire(instance_id, reason):
+            kopf.warn(body, reason="Replacing", message=f"{instance_id}: {reason}")
+        case GiveUp(reason):
+            kopf.warn(body, reason="Failed", message=reason)
+        case _:
+            logger.debug("%s", result.action)
+    patch.status.update(to_resource(result.status))
+    patch.status["phase"] = result.phase
+
+
+@kopf.on.delete(*RESOURCE)
+def delete(
+    uid: str, name: str, spec: dict[str, Any], status: dict[str, Any], patch: Any, **_: Any
+) -> None:
+    cloud, inventory = clients()
+    result = run_once(
+        uid,
+        name,
+        dict(spec),
+        from_resource(dict(status)),
+        cloud,
+        inventory,
+        datetime.now(UTC),
+        deleting=True,
+    )
+    patch.status["phase"] = result.phase
+    if not isinstance(result.action, Finished):
+        raise kopf.TemporaryError("waiting for the instance and its record to go", delay=10)
+
+
+@kopf.on.update(*RESOURCE, field="spec")
+def spec_changed(patch: Any, **_: Any) -> None:
+    """Changing the spec is how a person says "try again" after the operator gave up."""
+    patch.status["failed"] = None
+    patch.status["replacedAt"] = []

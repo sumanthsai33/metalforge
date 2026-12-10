@@ -1,0 +1,45 @@
+# One `Server` is one machine you want to exist. The operator (app/controller) makes it so.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: servers.metalforge.dev
+spec:
+  group: metalforge.dev
+  scope: Namespaced
+  names:
+    kind: Server
+    plural: servers
+    singular: server
+    shortNames: [srv]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {} # only the operator writes status; a user's edit to spec cannot touch it
+      additionalPrinterColumns:
+        - {name: Phase, type: string, jsonPath: .status.phase}
+        - {name: Instance, type: string, jsonPath: .status.instanceId}
+        - {name: Launches, type: integer, jsonPath: .status.launches}
+        - {name: Age, type: date, jsonPath: .metadata.creationTimestamp}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                instanceType:
+                  type: string
+                  description: Used at the next launch; the launch template's type if not set.
+                  enum: [t3.micro, t3.small]
+            status:
+              type: object
+              properties:
+                phase: {type: string}
+                instanceId: {type: string, nullable: true}
+                launchedAt: {type: string, format: date-time, nullable: true}
+                launches: {type: integer}
+                replacedAt: {type: array, items: {type: string, format: date-time}}
+                registered: {type: boolean}
+                failed: {type: string, nullable: true}

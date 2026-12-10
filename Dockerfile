@@ -9,10 +9,11 @@ FROM python:3.14-slim
 ENV PYTHONUNBUFFERED=1
 # Upgrade only the packages with a known fixed HIGH CVE (the base image lags Debian's security
 # updates), then remove pip, whose bundled libraries carry findings and are not used at runtime.
-# Drop the --only-upgrade line once the base image ships openssl >= 3.5.10 and libzstd1 deb13u1.
+# Drop the --only-upgrade line once the base image ships openssl >= 3.5.10, libzstd1 deb13u1 and
+# glibc 2.41-12+deb13u6.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-        openssl libssl3t64 openssl-provider-legacy libzstd1 \
+        openssl libssl3t64 openssl-provider-legacy libzstd1 libc6 libc-bin \
     && python -m pip uninstall -y pip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
