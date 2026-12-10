@@ -40,7 +40,7 @@ aws sso login --profile metalforge
 ```
 
 `bootstrap` and `ecr-oidc` are applied once and stay. The other layers are built for a
-session and destroyed after it: **they are billed by the hour** (about 0.35 USD an hour together).
+session and destroyed after it: **they are billed by the hour** (about 0.34 USD an hour together).
 
 The `eks` layer needs a git-ignored `infra/terraform/eks/terraform.tfvars`:
 

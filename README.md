@@ -36,7 +36,8 @@ flowchart LR
 - **Security gates on every push.** 200 tests against a real PostgreSQL, a Trivy image scan and
   Checkov over all infrastructure code. Any finding blocks the release. Images ship by digest.
 - **A signed supply chain.** Every image is signed with keyless cosign and carries an SBOM and build
-  provenance, which CI verifies before the run passes. There is no signing key to leak.
+  provenance. The cluster refuses any image this pipeline did not sign. There is no signing key to leak.
+- **GitOps.** Argo CD deploys from Git, 37 s from push to cluster, and reverts manual changes.
 - **Locked-down network.** The database tier has no internet route, and namespaces deny all traffic
   by default. API pods can reach only the database, DNS and a private STS endpoint.
 - **Self-healing, measured.** During a database reboot the API answers `503` (never `500`) and
@@ -56,6 +57,8 @@ flowchart LR
 |---|---|
 | CI pipeline: test, scan, build, push, sign, verify | 2 min 39 s |
 | Images signed, with SBOM and provenance | every push to `main`, verified in CI |
+| Unsigned image deployed to the cluster | **refused** |
+| Push to Git until the change is in the cluster | about 37 s, no `kubectl` |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` |
@@ -64,7 +67,7 @@ flowchart LR
 | One server editing another's record | `403` on read, edit and delete |
 | Database reboot | `503` only, serving again in about 20 s, 0 restarts |
 | Cost of authentication | about 24 ms per request |
-| Running cost | about 0.30 USD an hour, only while in use |
+| Running cost | about 0.34 USD an hour, only while in use |
 
 Full evidence in [docs/results.md](docs/results.md).
 
@@ -72,7 +75,7 @@ Full evidence in [docs/results.md](docs/results.md).
 
 **AWS** VPC · EC2 Auto Scaling · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
-**Delivery** GitHub Actions · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
+**Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
 
 ## Quick start
@@ -105,7 +108,7 @@ docs/            architecture · decisions · deploy · results
 - [x] AWS foundation in Terraform: VPC, EKS, RDS
 - [x] PostgreSQL with migrations, IAM database login, API authentication by IAM role
 - [x] Servers from a launch template and cloud-init that register themselves with their own IAM role
-- [ ] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
+- [x] GitOps with Argo CD, and a signed supply chain: keyless image signing, SBOMs, and a Kubernetes policy that refuses unsigned images
 - [ ] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki) and a game-day that proves each alert fires
 - [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
