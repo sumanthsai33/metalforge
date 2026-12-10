@@ -12,7 +12,7 @@ AWS     := aws --profile $(AWS_PROFILE) --region $(REGION)
 # Always name the cluster, so a command can never reach whatever kubectl pointed at last.
 KUBECTL := kubectl --context $(CLUSTER)
 
-.PHONY: help setup test lint run up deploy down servers-gone
+.PHONY: help setup test scale-test lint run up deploy down servers-gone
 
 help: ## List the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
@@ -23,6 +23,9 @@ setup: ## Create the virtualenv and install everything
 
 test: ## Run the tests (needs Docker)
 	$(VENV)/pytest
+
+scale-test: ## Measure the operator against 50 to 1000 fake servers (needs Docker, ~25 min)
+	$(VENV)/python scale/run.py --servers 50 250 500 1000
 
 lint: ## Check Python and Terraform style
 	$(VENV)/ruff check .
