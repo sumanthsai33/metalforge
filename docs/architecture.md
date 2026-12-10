@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 244 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 247 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.

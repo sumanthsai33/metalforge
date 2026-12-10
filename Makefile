@@ -1,0 +1,82 @@
+# Everyday commands. `make` lists them.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+AWS_PROFILE ?= metalforge
+REGION      ?= ap-south-1
+CLUSTER     ?= metalforge-eks-main
+
+VENV    := .venv/bin
+TF      = terraform -chdir=infra/terraform/$(1)
+AWS     := aws --profile $(AWS_PROFILE) --region $(REGION)
+# Always name the cluster, so a command can never reach whatever kubectl pointed at last.
+KUBECTL := kubectl --context $(CLUSTER)
+
+.PHONY: help setup test lint run up deploy down servers-gone
+
+help: ## List the commands
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
+
+setup: ## Create the virtualenv and install everything
+	python3 -m venv .venv
+	$(VENV)/pip install -r requirements-dev.txt
+
+test: ## Run the tests (needs Docker)
+	$(VENV)/pytest
+
+lint: ## Check Python and Terraform style
+	$(VENV)/ruff check .
+	$(VENV)/ruff format --check .
+	terraform fmt -check -recursive infra/terraform
+
+run: ## Run the API locally, in memory, without authentication
+	METALFORGE_AUTH_DISABLED=true $(VENV)/uvicorn app.main:app --port 8000
+
+up: ## Build the stack on AWS (billed by the hour; each plan waits for "yes")
+	@set -e; for layer in network eks data fleet; do \
+	  $(call TF,$$layer) init -input=false; \
+	  $(call TF,$$layer) apply; \
+	done
+	$(AWS) eks update-kubeconfig --name $(CLUSTER) --alias $(CLUSTER)
+	helm repo add eks https://aws.github.io/eks-charts --force-update
+	helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --version 3.7.1 \
+	  --kube-context $(CLUSTER) -n kube-system --wait \
+	  --set clusterName=$(CLUSTER) --set region=$(REGION) \
+	  --set vpcId=$$($(call TF,eks) output -raw vpc_id) \
+	  --set serviceAccount.name=aws-load-balancer-controller
+	$(call TF,platform) init -input=false
+	$(call TF,platform) apply
+	$(MAKE) deploy
+
+deploy: ## Hand the cluster to Argo CD (part of `up`)
+	@set -e; for app in kyverno policies inventory-api operator servers; do \
+	  $(KUBECTL) apply -f k8s/argocd/$$app.yaml; \
+	done
+	TARGET_GROUP_ARN=$$($(call TF,fleet) output -raw target_group_arn) \
+	  envsubst < k8s/inventory-api/targetgroupbinding.yaml | $(KUBECTL) apply -f -
+	ALLOWED_CIDR="$$(curl -fsS https://checkip.amazonaws.com)/32" \
+	  envsubst < k8s/inventory-api/ingress.yaml | $(KUBECTL) apply -f -
+
+# Only the operator removes its instances, so this happens while the cluster and the API still run.
+down: ## Delete the servers, then destroy the stack (each plan waits for "yes")
+	@set -e; if $(KUBECTL) get crd servers.metalforge.dev >/dev/null 2>&1; then \
+	  $(KUBECTL) -n argocd delete application servers --ignore-not-found; \
+	  $(KUBECTL) -n fleet delete servers --all --timeout=5m; \
+	fi
+	$(MAKE) servers-gone
+	@set -e; if $(KUBECTL) get crd applications.argoproj.io >/dev/null 2>&1; then \
+	  $(KUBECTL) -n argocd delete application operator inventory-api policies kyverno --ignore-not-found; \
+	  $(KUBECTL) -n inventory delete ingress/inventory-api targetgroupbinding/inventory-api-internal \
+	    --ignore-not-found --timeout=3m; \
+	fi
+	@set -e; for layer in platform fleet data eks network; do \
+	  $(call TF,$$layer) init -input=false; \
+	  $(call TF,$$layer) destroy; \
+	done
+
+servers-gone: ## Fail if any server instance still exists
+	@left=$$($(AWS) ec2 describe-instances \
+	  --filters Name=tag-key,Values=metalforge-server-uid \
+	            Name=instance-state-name,Values=pending,running,stopping,stopped \
+	  --query 'Reservations[].Instances[].InstanceId' --output text) || exit 1; \
+	if [ -n "$$left" ]; then echo "Server instances still exist: $$left. Stopping here."; exit 1; fi

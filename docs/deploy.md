@@ -2,20 +2,20 @@
 
 ## Local
 
-Needs Python 3.14 and Docker (the tests start a throwaway PostgreSQL).
+Needs Python 3.14, `make` and Docker (the tests start a throwaway PostgreSQL). `make` on its own
+lists every command.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest                                   # 244 tests, about 8 s
-.venv/bin/ruff check . && .venv/bin/ruff format --check .
+make setup           # virtualenv and dependencies
+make test            # 247 tests, about 8 s
+make lint
+make run             # the API on :8000, in memory, without authentication
 ```
 
 Run the API with in-memory storage. It refuses to start without auth settings, so local runs opt
 out explicitly:
 
 ```bash
-METALFORGE_AUTH_DISABLED=true .venv/bin/uvicorn app.main:app --port 8000
 curl -H 'content-type: application/json' -d '{"name":"node-01","cores":4}' localhost:8000/servers
 ```
 
@@ -48,62 +48,32 @@ The `eks` layer needs a git-ignored `infra/terraform/eks/terraform.tfvars`:
 public_access_cidrs = ["<your IP>/32"]
 ```
 
-Build in order, reviewing each plan before applying it:
+The `platform` layer needs one too (below). Then one command builds everything. Terraform shows
+each layer's plan and waits for `yes` before changing anything.
 
 ```bash
-for layer in network eks data fleet; do
-  terraform -chdir=infra/terraform/$layer init
-  terraform -chdir=infra/terraform/$layer plan -out=tfplan
-  terraform -chdir=infra/terraform/$layer apply tfplan
-done
+make up
 ```
 
-Then connect `kubectl` and install the AWS Load Balancer Controller:
+It applies `network`, `eks`, `data` and `fleet`, connects `kubectl`, installs the AWS Load Balancer
+Controller, applies `platform` and hands the cluster to Argo CD (`make deploy`). From then on a merge
+to `main` is the deployment.
 
-```bash
-aws eks update-kubeconfig --name metalforge-eks-main --region ap-south-1 --profile metalforge
-helm repo add eks https://aws.github.io/eks-charts
-helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --version 3.7.1 \
-  -n kube-system --set clusterName=metalforge-eks-main --set region=ap-south-1 \
-  --set vpcId=$(terraform -chdir=infra/terraform/eks output -raw vpc_id) \
-  --set serviceAccount.name=aws-load-balancer-controller
-```
-
-## Deploy the API
-
-Argo CD deploys from Git. The `platform` layer prepares what Git cannot hold (the namespace and the
-ConfigMaps with the database address and the role table), creates Argo CD and gives Kyverno and the
-server operator their AWS roles. It needs a git-ignored `infra/terraform/platform/terraform.tfvars`:
+The `platform` layer prepares what Git cannot hold (the namespaces and the ConfigMaps with the
+database address and the role table), creates Argo CD and gives Kyverno and the server operator
+their AWS roles. It needs a git-ignored `infra/terraform/platform/terraform.tfvars`:
 
 ```hcl
 argocd_admin_user = "<your Identity Center user name>"
 ```
 
-```bash
-terraform -chdir=infra/terraform/platform init
-terraform -chdir=infra/terraform/platform plan -out=tfplan
-terraform -chdir=infra/terraform/platform apply tfplan
-
-# Once per cluster. After this, a merge to main is the deployment.
-kubectl apply -f k8s/argocd/kyverno.yaml
-kubectl apply -f k8s/argocd/policies.yaml
-kubectl apply -f k8s/argocd/inventory-api.yaml
-
-# Two objects whose values change on every rebuild, applied by hand.
-TARGET_GROUP_ARN=$(terraform -chdir=infra/terraform/fleet output -raw target_group_arn) \
-  envsubst < k8s/inventory-api/targetgroupbinding.yaml | kubectl apply -f -
-ALLOWED_CIDR="$(curl -s https://checkip.amazonaws.com)/32" \
-  envsubst < k8s/inventory-api/ingress.yaml | kubectl apply -f -
-```
-
-The image is pinned in one place, `images:` in `k8s/inventory-api/kustomization.yaml`. On each sync
-Argo CD runs the bootstrap Job, then the migration Job, then updates the API.
+The image is pinned in `images:` in the `kustomization.yaml` of `k8s/inventory-api` and
+`k8s/operator`. On each sync Argo CD runs the bootstrap Job, then the migration Job, then updates
+the API.
 
 ## Servers
 
 ```bash
-kubectl apply -f k8s/argocd/operator.yaml
-kubectl apply -f k8s/argocd/servers.yaml
 kubectl -n fleet get servers          # PHASE goes Provisioning -> Ready
 ```
 
@@ -124,29 +94,15 @@ curl -H "Authorization: $(.venv/bin/python -m app.signing --profile metalforge \
 
 ## Tear down
 
-**Servers first.** Only the operator can remove their instances, so this must finish while the
-cluster and the API are still running. Deleting the Argo CD application first stops it from
-recreating them.
-
 ```bash
-kubectl -n argocd delete application servers
-kubectl -n fleet delete servers --all --timeout=5m   # waits until the instances are terminated
-aws ec2 describe-instances --profile metalforge --region ap-south-1 \
-  --filters Name=tag-key,Values=metalforge-server-uid Name=instance-state-name,Values=pending,running,stopping,stopped \
-  --query 'Reservations[].Instances[].InstanceId'      # must print []
+make down
 ```
 
-Then the Ingress, whose load balancer would block deleting the VPC, and the layers:
+**Servers go first**, because only the operator can remove their instances. `make down` deletes the
+`servers` Argo CD application (so they are not recreated), deletes the `Server` resources, and stops
+if EC2 still has a server instance or cannot be asked. Then it removes the other applications and
+the Ingress, whose load balancer would block deleting the VPC, and destroys the five session layers,
+each after its own `yes`.
 
-```bash
-kubectl -n argocd delete application operator inventory-api policies kyverno
-kubectl -n inventory delete ingress/inventory-api targetgroupbinding/inventory-api-internal
-terraform -chdir=infra/terraform/platform destroy
-for layer in fleet data eks network; do
-  terraform -chdir=infra/terraform/$layer plan -destroy -out=tfplan
-  terraform -chdir=infra/terraform/$layer apply tfplan
-done
-```
-
-Then confirm in AWS, not only in Terraform, that no cluster, instance, NAT gateway, load balancer,
-VPC endpoint or database is left.
+Afterwards confirm in AWS, not only in Terraform, that no cluster, instance, NAT gateway, load
+balancer, VPC endpoint or database is left.
