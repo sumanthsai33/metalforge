@@ -14,7 +14,7 @@ cloud-init model). All data is invented.
 
 ```mermaid
 flowchart LR
-  dev([Developer]) -->|git push| ci[GitHub Actions<br/>test · scan · build]
+  dev([Developer]) -->|git push| ci[GitHub Actions<br/>test · scan · build · sign]
   ci -->|OIDC, no keys| ecr[(ECR)]
   caller([Caller with an IAM role]) -->|signed request| alb[Load balancer]
   subgraph aws[AWS VPC · 2 availability zones]
@@ -35,6 +35,8 @@ flowchart LR
   database user cannot drop, alter or create anything, and each pod's role can do exactly one thing.
 - **Security gates on every push.** 200 tests against a real PostgreSQL, a Trivy image scan and
   Checkov over all infrastructure code. Any finding blocks the release. Images ship by digest.
+- **A signed supply chain.** Every image is signed with keyless cosign and carries an SBOM and build
+  provenance, which CI verifies before the run passes. There is no signing key to leak.
 - **Locked-down network.** The database tier has no internet route, and namespaces deny all traffic
   by default. API pods can reach only the database, DNS and a private STS endpoint.
 - **Self-healing, measured.** During a database reboot the API answers `503` (never `500`) and
@@ -52,7 +54,8 @@ flowchart LR
 
 | Measure | Result |
 |---|---|
-| CI pipeline: test, scan, build, push | about 2 min |
+| CI pipeline: test, scan, build, push, sign, verify | 2 min 39 s |
+| Images signed, with SBOM and provenance | every push to `main`, verified in CI |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Same create sent 10 times across 2 replicas | 1 × `201`, 9 × `409` |
@@ -69,7 +72,7 @@ Full evidence in [docs/results.md](docs/results.md).
 
 **AWS** VPC · EC2 Auto Scaling · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
-**Delivery** GitHub Actions · Trivy · Checkov ·
+**Delivery** GitHub Actions · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics
 
 ## Quick start

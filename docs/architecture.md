@@ -47,11 +47,12 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 200 tests (against a real PostgreSQL), a Trivy image scan and Checkov.
+1. Every push runs lint, 200 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
-3. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned.
-4. A bootstrap Job sets up database roles (once), a migrate Job applies schema changes (every
+3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
+4. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned.
+5. A bootstrap Job sets up database roles (once), a migrate Job applies schema changes (every
    deploy), and API pods turn ready by themselves once the schema is in place.
 
 ## API
@@ -100,6 +101,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | NAT gateway's AZ fails | Private subnets lose outbound internet (STS and S3 stay reachable through endpoints) | Production: one NAT per AZ |
 | RDS AZ fails | Single-AZ: database down until restored from backup | Production: Multi-AZ standby |
 | A fixable CVE appears in the base image | The build turns red and nothing is pushed | Bump the base image or the upgrade line |
+| Signing or verification fails (Sigstore or GitHub down) | The run turns red; the image is in ECR but unsigned, and is not pinned for deployment | Push again once the service is back. Tags are immutable, so use a new commit |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
 | An instance crashes | The group replaces it within seconds, but its record stays: only a live instance can delete its own | Phase 6 operator reconciles the inventory against EC2 ([results](results.md#terminating-a-server)) |

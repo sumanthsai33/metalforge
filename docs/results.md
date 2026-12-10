@@ -6,11 +6,26 @@ Measured on the real stack in AWS `ap-south-1`, December 2026. All data is inven
 
 | Measure | Result |
 |---|---|
-| CI pipeline, push to `main` | about 2 min: lint and 200 tests, image build, Trivy, Checkov, push to ECR |
+| CI pipeline, push to `main` | 2 min 39 s: lint and 200 tests, image build, Trivy, Checkov, zizmor, push, sign, verify |
+| Cost of the signed supply chain | about 68 s: SBOM 15 s, signing 11 s, provenance 5 s, verification 34 s, installing cosign 3 s |
 | Fixable HIGH and CRITICAL vulnerabilities in the image | 12 before hardening, **0** after |
 | Checkov over Terraform, Kubernetes, Kustomize output, Dockerfile | 0 failed; each accepted exception carries its reason in the code |
 | Static AWS keys in GitHub or the repo | **0** (GitHub OIDC) |
 | Container | runs as non-root `10001`, read-only root filesystem, no Linux capabilities |
+
+### Every image on `main` is signed and verified
+
+Each push signs the image digest with keyless cosign, attaches an SPDX SBOM and GitHub build
+provenance, then verifies all three, accepting only `ci.yml` on `main` as the signer. No signing key
+exists. The attestations are stored in ECR beside the image and do not count toward its
+keep-10 lifecycle rule (14 entries in the repository, nothing due to expire).
+
+Two gaps this work exposed:
+
+| Gap | How it showed | Fix |
+|---|---|---|
+| Checkov had **never scanned the CI workflow**: it skips a file it cannot parse and says nothing | Its output had no workflow section at all | zizmor scans workflows. It found 3 places where the job token stayed on disk; all fixed |
+| GitHub provenance is not available to a private personal repository | The provenance step failed on the first run | Repository made public, after scanning all history for secrets |
 
 ## Building the stack
 
