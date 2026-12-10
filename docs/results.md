@@ -137,6 +137,24 @@ did not put the application on Python's import path, and Kopf needs a user name 
 does not have. The local test had supplied both by accident. It now runs the real image with the
 real Deployment before a deploy.
 
+## How many servers one operator can look after
+
+`make scale-test`: the real operator image and manifest on a local Kubernetes cluster, with 2 CPUs'
+worth of threads as on the EKS node. EC2 and the inventory API are fakes that answer after an
+assumed 100 ms and 25 ms, so these are estimates for real AWS, not measurements of it.
+
+| Servers | All `Ready` | Time between checks (target 15 s) | Memory | A tenth killed, all replaced |
+|---|---|---|---|---|
+| 50 | 18 s | 15.5 s | 79 MiB | 46 s |
+| 250 | 25 s | 15.1 s | 86 MiB | 47 s |
+| 500 | 32 s | 18.9 s | 94 MiB | 58 s |
+| 1000 | 62 s | 37.7 s | 113 MiB | 115 s |
+
+**One operator keeps its schedule up to about 400 servers.** Beyond that it slows down but does not
+fail: no restarts at 1000. The limit is its 6 threads, each held about 0.23 s per check while it
+waits on AWS and the API; CPU stayed at 0.05 of a core. Two ways past it: more threads, or one
+shared listing of the fleet in place of per-server calls. Neither is done yet.
+
 ## Replicas share one inventory
 
 The same create, sent 10 times through the load balancer to two replicas:
