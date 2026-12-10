@@ -1,0 +1,12 @@
+# A node drain (an upgrade, or a Spot reclaim handled gracefully) may evict only one API pod at a
+# time, so one replica keeps serving.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: inventory-api
+  namespace: inventory
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: inventory-api
