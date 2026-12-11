@@ -37,6 +37,15 @@ spec:
             resources:
               requests: {cpu: 100m, memory: 512Mi}
               limits: {memory: 1Gi}
+        # Prometheus, Alertmanager and the object metrics share a node: it is the whole alerting
+        # path, and the game day needs another node it can break without silencing the alert.
+        kube-state-metrics:
+          affinity: &besidePrometheus
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: {app.kubernetes.io/name: prometheus}
         grafana:
           fullnameOverride: grafana
           admin: {existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password}
@@ -46,6 +55,8 @@ spec:
             requests: {cpu: 50m, memory: 192Mi}
         alertmanager:
           serviceAccount: {name: alertmanager} # Pod Identity gives it sns:Publish
+          alertmanagerSpec:
+            affinity: *besidePrometheus
           config:
             global: {resolve_timeout: 5m}
             route:

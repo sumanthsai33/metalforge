@@ -70,7 +70,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 254 tests, scans, build, push, sign, verify | 2 min 39 s |
+| CI: lint, 261 tests, scans, build, push, sign, verify | 2 min 39 s |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
@@ -141,7 +141,7 @@ Nine stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 254 tests (needs Docker)
+make setup && make test     # virtualenv, then 261 tests (needs Docker)
 make run                    # the API locally on :8000
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
@@ -155,7 +155,7 @@ Details: [docs/deploy.md](docs/deploy.md).
 app/               inventory API: storage, IAM authentication, metrics, JSON logs
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
-tests/             254 tests, against in-memory storage and a real PostgreSQL
+tests/             261 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform

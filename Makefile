@@ -12,7 +12,7 @@ AWS     := aws --profile $(AWS_PROFILE) --region $(REGION)
 # Always name the cluster, so a command can never reach whatever kubectl pointed at last.
 KUBECTL := kubectl --context $(CLUSTER)
 
-.PHONY: help setup test scale-test slo-rules lint run up deploy ui down servers-gone
+.PHONY: help setup test scale-test slo-rules game-day lint run up deploy ui down servers-gone
 
 help: ## List the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
@@ -30,6 +30,9 @@ scale-test: ## Measure the operator against 50 to 1000 fake servers (needs Docke
 slo-rules: ## Regenerate the alert rules from k8s/slo/slos.yaml (needs Docker)
 	docker run --rm -v "$(CURDIR)/k8s/slo:/slo:ro" ghcr.io/slok/sloth:v0.16.0 generate -i /slo/slos.yaml \
 	  > k8s/slo/rules.yaml
+
+game-day: ## Break the running AWS stack on purpose and time the alerts (about 45 min)
+	AWS_PROFILE=$(AWS_PROFILE) $(VENV)/python -m gameday.run --profile $(AWS_PROFILE)
 
 lint: ## Check Python and Terraform style
 	$(VENV)/ruff check .
