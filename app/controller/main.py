@@ -12,7 +12,7 @@ from typing import Any
 
 import boto3
 import kopf
-from prometheus_client import Counter, start_http_server
+from prometheus_client import Counter, Histogram, start_http_server
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.controller.cloud import Cloud
@@ -27,6 +27,17 @@ METRICS_PORT = 9000
 LAUNCHES = Counter("metalforge_server_launches", "Instances launched")
 REPLACEMENTS = Counter("metalforge_server_replacements", "Instances replaced")
 GIVEN_UP = Counter("metalforge_server_given_up", "Servers marked Failed")
+# The replacement SLI. Both series exist from the start, so the first "late" shows as an increase.
+OUTCOMES = Counter(
+    "metalforge_server_replacement_results", "Replacements judged against the target", ["result"]
+)
+for _result in ("in_time", "late"):
+    OUTCOMES.labels(_result)
+REPLACEMENT_SECONDS = Histogram(
+    "metalforge_server_replacement_seconds",
+    "From noticing a dead server to its replacement being Ready",
+    buckets=(30, 60, 90, 120, 180, 300, 600, 1800),
+)
 
 
 class OperatorSettings(BaseSettings):
@@ -86,6 +97,10 @@ def tick(
             kopf.warn(body, reason="Failed", message=reason)
         case _:
             logger.debug("%s", result.action)
+    if result.outcome:
+        OUTCOMES.labels(result.outcome).inc()
+    if result.seconds is not None:
+        REPLACEMENT_SECONDS.observe(result.seconds)
     patch.status.update(to_resource(result.status))
     patch.status["phase"] = result.phase
 

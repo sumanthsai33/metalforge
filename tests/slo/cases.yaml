@@ -1,0 +1,61 @@
+# Simulated metrics, one sample a minute, and which alerts must be firing at each moment
+# (`promtool test rules`, run by tests/test_slos.py against the generated rules).
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: the API stops working after two healthy hours
+    interval: 1m
+    input_series:
+      - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
+        values: 0+100x120 12000x60
+      - series: http_requests_total{job="inventory-api",route="/servers",status="503"}
+        values: 0x120 100+100x59
+    promql_expr_test:
+      - {eval_time: 119m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - eval_time: 125m # paged within 5 minutes
+        expr: count(ALERTS{alertname="InventoryApiErrors",severity="page",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  - name: one request in a thousand fails, inside the budget
+    interval: 1m
+    input_series:
+      - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
+        values: 0+999x600
+      - series: http_requests_total{job="inventory-api",route="/servers",status="500"}
+        values: 0+1x600
+    promql_expr_test:
+      - {eval_time: 600m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+
+  - name: failing health probes do not count against the API
+    interval: 1m
+    input_series:
+      - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
+        values: 0+10x120
+      - series: http_requests_total{job="inventory-api",route="/ready",status="503"}
+        values: 0+100x120
+    promql_expr_test:
+      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+
+  - name: every replacement is in time
+    interval: 1m
+    input_series:
+      - series: metalforge_server_replacement_results_total{result="in_time"}
+        values: 0x30 1x30 2x30 3x30
+      - series: metalforge_server_replacement_results_total{result="late"}
+        values: 0x123
+    promql_expr_test:
+      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+
+  - name: a replacement runs over three minutes
+    interval: 1m
+    input_series:
+      - series: metalforge_server_replacement_results_total{result="in_time"}
+        values: 0x120
+      - series: metalforge_server_replacement_results_total{result="late"}
+        values: 0x60 1x59
+    promql_expr_test:
+      - {eval_time: 59m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - eval_time: 63m
+        expr: count(ALERTS{alertname="ServerReplacementSlow",severity="page",alertstate="firing"})
+        exp_samples: [{value: 1}]

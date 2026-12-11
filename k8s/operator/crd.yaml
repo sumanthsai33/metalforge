@@ -43,3 +43,5 @@ spec:
                 replacedAt: {type: array, items: {type: string, format: date-time}}
                 registered: {type: boolean}
                 failed: {type: string, nullable: true}
+                replacingSince: {type: string, format: date-time, nullable: true}
+                replacementLate: {type: boolean}

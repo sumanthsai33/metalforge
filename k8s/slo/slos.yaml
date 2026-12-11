@@ -1,0 +1,47 @@
+# The two promises this platform makes, over 30 days. Sloth turns them into rules.yaml
+# (`make slo-rules`): error ratios per window and burn-rate alerts. Edit this file, never that one.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: inventory-api
+  namespace: monitoring
+spec:
+  service: inventory-api
+  slos:
+    - name: availability
+      objective: 99.5 # about 3.6 hours of errors a month
+      description: Inventory requests that do not fail with a server error.
+      sli:
+        events:
+          # /health and /ready are left out: probes would outnumber real calls and hide failures.
+          errorQuery: sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[{{.window}}]))
+      alerting:
+        name: InventoryApiErrors
+        annotations:
+          summary: The inventory API is failing requests fast enough to break its SLO.
+        pageAlert: {labels: {severity: page}}
+        ticketAlert: {labels: {severity: ticket}}
+---
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: server-operator
+  namespace: monitoring
+spec:
+  service: server-operator
+  slos:
+    - name: replacement-time
+      objective: 95
+      description: Dead servers that are Ready again within 3 minutes of being noticed.
+      sli:
+        events:
+          # The operator judges each replacement once, and counts it late even if it never finishes.
+          errorQuery: sum(rate(metalforge_server_replacement_results_total{result="late"}[{{.window}}]))
+          totalQuery: sum(rate(metalforge_server_replacement_results_total[{{.window}}]))
+      alerting:
+        name: ServerReplacementSlow
+        annotations:
+          summary: Dead servers are not being replaced within 3 minutes.
+        pageAlert: {labels: {severity: page}}
+        ticketAlert: {labels: {severity: ticket}}
