@@ -41,9 +41,28 @@ def test_a_missing_alert_fails_the_scenario() -> None:
     assert not result.passed
 
 
-def test_an_alert_that_was_already_firing_proves_nothing() -> None:
-    result = run(scenario(expect=("Down",)), {"Down/page": 0})
-    assert (result.fired, result.passed) == ({}, False)
+def test_nothing_is_broken_while_an_expected_alert_is_already_firing() -> None:
+    injected: list[bool] = []
+    already = scenario(expect=("Down",), inject=lambda: injected.append(True))
+    with pytest.raises(RuntimeError, match="never cleared"):
+        run(already, {"Down/page": 0})
+    assert not injected
+
+
+def test_a_leftover_alert_clears_first_and_then_counts_when_it_fires_again() -> None:
+    clock = Clock()
+    injected: list[float] = []
+
+    def alerts() -> set[str]:
+        leftover = clock.now < 30
+        raised = bool(injected) and clock.now >= injected[0] + 20
+        return {"Down/page"} if leftover or raised else set()
+
+    after = scenario(expect=("Down",), inject=lambda: injected.append(clock.now))
+    result = run_scenario(after, alerts, lambda: clock.now, clock.sleep)
+
+    assert injected == [30]
+    assert (result.fired, result.passed) == ({"Down/page": 20}, True)
 
 
 def test_a_failure_that_should_heal_quietly_fails_if_it_pages() -> None:

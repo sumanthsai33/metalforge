@@ -55,6 +55,15 @@ class Result:
     passed: bool = False
 
 
+def matches(alert: str, expected: str) -> bool:
+    """An expected name matches every severity of that alert; "Name/page" only that one."""
+    return expected in (alert, alert.split("/")[0])
+
+
+def still_active(expected: tuple[str, ...], active: set[str]) -> set[str]:
+    return {a for a in active if any(matches(a, e) for e in expected)}
+
+
 def run_scenario(
     scenario: Scenario,
     alerts: Callable[[], set[str]],
@@ -62,6 +71,13 @@ def run_scenario(
     sleep: Callable[[float], None] = time.sleep,
 ) -> Result:
     result = Result(scenario.name)
+    # An expected alert left over from the failure before would be ignored below as already
+    # firing, so wait for it to clear before breaking anything.
+    deadline = clock() + scenario.limit
+    while left := still_active(scenario.expect, alerts()):
+        if clock() >= deadline:
+            raise RuntimeError(f"not injected, these never cleared: {sorted(left)}")
+        sleep(POLL_SECONDS)
     before = alerts()  # an alert that was already firing proves nothing
     started = clock()
 
@@ -70,7 +86,7 @@ def run_scenario(
             result.fired.setdefault(alert, round(clock() - started))
 
     def seen(expected: str) -> bool:
-        return any(a == expected or a.split("/")[0] == expected for a in result.fired)
+        return any(matches(alert, expected) for alert in result.fired)
 
     def recovered() -> None:
         if result.recovered_seconds is None and scenario.recovered():
@@ -290,7 +306,7 @@ def notifications() -> dict[str, float]:
     return totals
 
 
-def preflight(p: Platform, traffic: Traffic) -> None:
+def preflight(p: Platform, traffic: Traffic, selected: list[Scenario]) -> None:
     problems = []
     if not p.api_ready():
         problems.append("the API does not have 2 ready pods")
@@ -301,8 +317,10 @@ def preflight(p: Platform, traffic: Traffic) -> None:
             problems.append(f"server {name} is not Ready")
     if get(f"{ALERTMANAGER}/-/ready")[0] != 200:
         problems.append("Alertmanager cannot be reached")
-    elif active := active_alerts():
-        problems.append(f"alerts are already firing: {sorted(active)}")
+    else:
+        expected = tuple(name for s in selected for name in s.expect)
+        if active := still_active(expected, active_alerts()):
+            problems.append(f"alerts this run waits for are already firing: {sorted(active)}")
     time.sleep(10)
     if not traffic.codes[200] or set(traffic.codes) != {200}:
         problems.append(f"test traffic is not all succeeding: {dict(traffic.codes)}")
@@ -324,6 +342,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", default="metalforge")
     parser.add_argument("--warmup", type=int, default=15, help="minutes of healthy traffic first")
+    parser.add_argument("--only", default="", help="run only the failures whose name contains this")
     parser.add_argument("--yes", action="store_true", help="do not ask before breaking things")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -345,10 +364,13 @@ def main() -> None:
         traffic.start()
         time.sleep(5)
         platform = Platform(args.profile)
-        preflight(platform, traffic)
+        selected = [s for s in scenarios(platform) if args.only in s.name]
+        if not selected:
+            raise SystemExit(f"no failure has {args.only!r} in its name")
+        preflight(platform, traffic, selected)
         log.info("healthy; sending traffic for %d minutes before the first failure", args.warmup)
         time.sleep(args.warmup * 60)
-        for scenario in scenarios(platform):
+        for scenario in selected:
             log.info("--- %s", scenario.name)
             try:
                 results.append(run_scenario(scenario, active_alerts))
