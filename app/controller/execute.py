@@ -1,7 +1,7 @@
 """One pass for one `Server`: look, decide (reconcile.py), act, and return the new status."""
 
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.controller.cloud import Cloud, Found
@@ -20,12 +20,17 @@ from app.controller.reconcile import (
     decide,
 )
 
+# The replacement SLO (k8s/slo/slos.yaml): a dead server is back within this long of being noticed.
+REPLACEMENT_TARGET = timedelta(minutes=3)
+
 
 @dataclass(frozen=True)
 class Result:
     status: Status
     action: Action
     phase: str
+    outcome: str | None = None  # "in_time" or "late", set once per replacement
+    seconds: float | None = None  # how long it took, set when the server is back
 
 
 def run_once(
@@ -37,6 +42,39 @@ def run_once(
     inventory: Inventory,
     now: datetime,
     deleting: bool = False,
+) -> Result:
+    return _score(_step(uid, name, spec, status, cloud, inventory, now, deleting), now)
+
+
+def _score(result: Result, now: datetime) -> Result:
+    """Judge a replacement against the target. One that never finishes still counts, as late."""
+    status = result.status
+    since = status.replacing_since
+    if since is None:
+        return result
+    back = result.phase == "Ready"
+    gave_up = isinstance(result.action, GiveUp)
+    overdue = now - since > REPLACEMENT_TARGET
+    outcome = None
+    if not status.replacement_late and (back or gave_up or overdue):
+        outcome = "late" if gave_up or overdue else "in_time"
+    if back or gave_up:
+        status = replace(status, replacing_since=None, replacement_late=False)
+    elif outcome:
+        status = replace(status, replacement_late=True)
+    seconds = (now - since).total_seconds() if back else None
+    return replace(result, status=status, outcome=outcome, seconds=seconds)
+
+
+def _step(
+    uid: str,
+    name: str,
+    spec: dict[str, Any],
+    status: Status,
+    cloud: Cloud,
+    inventory: Inventory,
+    now: datetime,
+    deleting: bool,
 ) -> Result:
     found: Found | None = cloud.find(uid, status.instance_id)
     instance_id = status.instance_id or (found.instance.id if found else None)
@@ -67,6 +105,8 @@ def run_once(
                 launched_at=None,
                 registered=False,
                 replaced_at=(*recent, now),
+                # Kept if the replacement dies too: the server has been missing since the first.
+                replacing_since=status.replacing_since or now,
             )
             return Result(status, action, "Replacing")
         case GiveUp(reason):
@@ -103,11 +143,14 @@ def to_resource(status: Status) -> dict[str, Any]:
         "replacedAt": [at.isoformat() for at in data["replaced_at"]],
         "registered": data["registered"],
         "failed": data["failed"],
+        "replacingSince": data["replacing_since"].isoformat() if data["replacing_since"] else None,
+        "replacementLate": data["replacement_late"],
     }
 
 
 def from_resource(data: dict[str, Any]) -> Status:
     launched = data.get("launchedAt")
+    replacing = data.get("replacingSince")
     return Status(
         instance_id=data.get("instanceId"),
         launched_at=datetime.fromisoformat(launched) if launched else None,
@@ -115,4 +158,6 @@ def from_resource(data: dict[str, Any]) -> Status:
         replaced_at=tuple(datetime.fromisoformat(at) for at in data.get("replacedAt") or []),
         registered=data.get("registered", False),
         failed=data.get("failed"),
+        replacing_since=datetime.fromisoformat(replacing) if replacing else None,
+        replacement_late=data.get("replacementLate", False),
     )

@@ -40,6 +40,8 @@ class Status:
     replaced_at: tuple[datetime, ...] = ()
     registered: bool = False  # has this instance ever appeared in the inventory?
     failed: str | None = None  # why the operator gave up; cleared by changing the spec
+    replacing_since: datetime | None = None  # a dead server was noticed and is not yet back
+    replacement_late: bool = False  # already counted against the SLO
 
 
 @dataclass(frozen=True)

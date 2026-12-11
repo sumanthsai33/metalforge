@@ -141,3 +141,46 @@ def test_deleting_a_server_removes_the_instance_and_the_record(world: World) -> 
 
     assert world.cloud.running() == []
     assert first not in world.inventory.records
+
+
+def replaced_after(minutes: float) -> tuple[World, Result]:
+    """A server dies and its replacement registers this long after the death was noticed."""
+    world = World()
+    world.ready()
+    world.cloud.terminate(world.cloud.running()[0])
+    world.look(2)  # noticed
+    new = world.look(2.25)  # replacement launched
+    world.inventory.records.add(new.status.instance_id)
+    return world, world.look(2 + minutes)
+
+
+def test_a_replacement_within_the_target_counts_once_as_in_time() -> None:
+    world, result = replaced_after(1.5)
+    assert (result.phase, result.outcome, result.seconds) == ("Ready", "in_time", 90)
+    assert world.look(10).outcome is None
+
+
+def test_a_slow_replacement_counts_as_late() -> None:
+    _, result = replaced_after(4)
+    assert (result.outcome, result.seconds) == ("late", 240)
+
+
+def test_a_replacement_that_never_finishes_counts_as_late_once() -> None:
+    world = World()
+    world.ready()
+    world.cloud.terminate(world.cloud.running()[0])
+    world.look(2)
+    world.look(2.25)  # launched, never registers
+    assert world.look(4).outcome is None
+    assert world.look(5.5).outcome == "late"
+    assert world.look(6).outcome is None
+    world.inventory.records.add(world.status.instance_id)
+    back = world.look(6.5)
+    assert (back.outcome, back.seconds) == (None, 270)
+
+
+def test_a_first_launch_is_not_a_replacement() -> None:
+    world = World()
+    world.ready()
+    result = world.look(1)
+    assert (result.outcome, result.seconds) == (None, None)

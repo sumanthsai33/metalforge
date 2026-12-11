@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 247 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 254 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -90,6 +90,20 @@ Why an operator and not an Auto Scaling group: [decision 015](decisions.md#015--
 | `GET /metrics` | open, in-cluster | Prometheus metrics |
 
 Logs are one JSON object per line, and each request line names its caller (`role/session`).
+
+## SLOs
+
+| Promise, over 30 days | Counted from |
+|---|---|
+| 99.5% of inventory requests do not fail with a server error | the API's request counter, `/servers` only |
+| 95% of dead servers are `Ready` again within 3 minutes | the operator judges each replacement once; one that never finishes counts as late |
+
+Defined in [`k8s/slo/slos.yaml`](../k8s/slo/slos.yaml). Sloth generates multi-window burn-rate
+alerts, a page for a fast burn and a ticket for a slow one, and `promtool` tests them against
+simulated failures on every push. They are not deployed yet.
+
+The 3 minutes start when the operator notices. A hung machine takes about 7 minutes to be noticed
+([results](results.md#the-operator-replaces-dead-servers)), which this promise does not cover.
 
 ## Infrastructure layers
 

@@ -70,7 +70,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 247 tests, scans, build, push, sign, verify | 2 min 39 s |
+| CI: lint, 254 tests, scans, build, push, sign, verify | 2 min 39 s |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
@@ -95,6 +95,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
   about 400 servers; the bottleneck is its thread pool, not CPU.
 
 **Delivery and operations**
+- **SLOs with tested alerts.** API availability and server replacement time, as burn-rate alerts that
+  are checked against simulated failures on every push.
 - **GitOps.** Adding a server, an app change or a policy is a merge; Argo CD reverts manual drift.
 - **Gates that block.** Real-PostgreSQL tests, Trivy, Checkov and zizmor; any finding stops the release.
 - **Fails safe.** Liveness and readiness are separate, so a database outage never causes a restart
@@ -133,12 +135,13 @@ Nine stops, in this order, cover the whole design:
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
+**Observability** Sloth · promtool ·
 **Testing** pytest · Testcontainers · Ruff · k3s
 
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 247 tests (needs Docker)
+make setup && make test     # virtualenv, then 254 tests (needs Docker)
 make run                    # the API locally on :8000
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
@@ -152,11 +155,11 @@ Details: [docs/deploy.md](docs/deploy.md).
 app/               inventory API: storage, IAM authentication, metrics, JSON logs
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
-tests/             247 tests, against in-memory storage and a real PostgreSQL
+tests/             254 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
-k8s/               API, operator, Server resources, policies, Argo CD applications
+k8s/               API, operator, Server resources, SLOs, policies, Argo CD applications
 docs/              architecture · decisions · deploy · results
 ```
 

@@ -155,6 +155,21 @@ fail: no restarts at 1000. The limit is its 6 threads, each held about 0.23 s pe
 waits on AWS and the API; CPU stayed at 0.05 of a core. Two ways past it: more threads, or one
 shared listing of the fleet in place of per-server calls. Neither is done yet.
 
+## Alerts, tested before deployment
+
+`promtool` run against the generated rules with simulated metrics, one sample a minute.
+
+| Simulated | Result |
+|---|---|
+| Every API request fails, after 2 healthy hours | page after 4 min |
+| One request in a thousand fails, for 10 hours | no alert |
+| `/ready` fails while `/servers` works | no alert |
+| Every replacement within 3 minutes | no alert |
+| One replacement runs over 3 minutes | page after 1 min |
+
+The last row is a limit of burn-rate alerts on rare events: with so few replacements, one late one
+is a 100% error rate. For a fleet this small that is acceptable, since someone should look.
+
 ## Replicas share one inventory
 
 The same create, sent 10 times through the load balancer to two replicas:
