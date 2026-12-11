@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 254 tests, about 8 s
+make test            # 261 tests, about 8 s
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
@@ -92,6 +92,12 @@ alert_email = "you@example.com"
 
 `make deploy` installs Prometheus, Alertmanager, Grafana, Loki and Alloy through Argo CD. Nothing is
 published to the internet; `make ui` opens them on localhost.
+
+## Game day
+
+With the stack up, `make game-day` sends signed traffic, then deletes an API pod, terminates a
+server, keeps terminating another, stops a node's kubelet and stops the database, and times which
+alerts reach Alertmanager. It asks before it starts and undoes each failure itself.
 
 ## Call the API
 
