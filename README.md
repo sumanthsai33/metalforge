@@ -135,7 +135,7 @@ Nine stops, in this order, cover the whole design:
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
-**Observability** Sloth · promtool ·
+**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · SNS · Sloth · promtool ·
 **Testing** pytest · Testcontainers · Ruff · k3s
 
 ## Quick start
@@ -159,7 +159,7 @@ tests/             254 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
-k8s/               API, operator, Server resources, SLOs, policies, Argo CD applications
+k8s/               API, operator, Server resources, SLOs, monitoring, policies, Argo CD applications
 docs/              architecture · decisions · deploy · results
 ```
 

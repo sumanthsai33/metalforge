@@ -12,7 +12,7 @@ AWS     := aws --profile $(AWS_PROFILE) --region $(REGION)
 # Always name the cluster, so a command can never reach whatever kubectl pointed at last.
 KUBECTL := kubectl --context $(CLUSTER)
 
-.PHONY: help setup test scale-test slo-rules lint run up deploy down servers-gone
+.PHONY: help setup test scale-test slo-rules lint run up deploy ui down servers-gone
 
 help: ## List the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
@@ -56,13 +56,24 @@ up: ## Build the stack on AWS (billed by the hour; each plan waits for "yes")
 	$(MAKE) deploy
 
 deploy: ## Hand the cluster to Argo CD (part of `up`)
-	@set -e; for app in kyverno policies inventory-api operator servers; do \
+	@set -e; for app in kyverno policies inventory-api operator servers monitoring; do \
 	  $(KUBECTL) apply -f k8s/argocd/$$app.yaml; \
 	done
 	TARGET_GROUP_ARN=$$($(call TF,fleet) output -raw target_group_arn) \
 	  envsubst < k8s/inventory-api/targetgroupbinding.yaml | $(KUBECTL) apply -f -
 	ALLOWED_CIDR="$$(curl -fsS https://checkip.amazonaws.com)/32" \
 	  envsubst < k8s/inventory-api/ingress.yaml | $(KUBECTL) apply -f -
+
+ui: ## Open Grafana, Prometheus and Alertmanager on localhost (Ctrl-C stops)
+	@echo "Grafana       http://localhost:3000  (user admin; logs are under Explore, Loki)"
+	@echo "Prometheus    http://localhost:9090"
+	@echo "Alertmanager  http://localhost:9093"
+	@echo "Password:     $$($(KUBECTL) -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d)"
+	@trap 'kill 0' INT TERM; \
+	  $(KUBECTL) -n monitoring port-forward svc/grafana 3000:80 >/dev/null & \
+	  $(KUBECTL) -n monitoring port-forward svc/monitoring-prometheus 9090:9090 >/dev/null & \
+	  $(KUBECTL) -n monitoring port-forward svc/monitoring-alertmanager 9093:9093 >/dev/null & \
+	  wait
 
 # Only the operator removes its instances, so this happens while the cluster and the API still run.
 down: ## Delete the servers, then destroy the stack (each plan waits for "yes")
@@ -72,7 +83,8 @@ down: ## Delete the servers, then destroy the stack (each plan waits for "yes")
 	fi
 	$(MAKE) servers-gone
 	@set -e; if $(KUBECTL) get crd applications.argoproj.io >/dev/null 2>&1; then \
-	  $(KUBECTL) -n argocd delete application operator inventory-api policies kyverno --ignore-not-found; \
+	  $(KUBECTL) -n argocd delete application operator inventory-api policies kyverno \
+	    monitoring-rules alloy loki kube-prometheus-stack --ignore-not-found; \
 	  $(KUBECTL) -n inventory delete ingress/inventory-api targetgroupbinding/inventory-api-internal \
 	    --ignore-not-found --timeout=3m; \
 	fi

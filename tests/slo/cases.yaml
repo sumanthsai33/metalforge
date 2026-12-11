@@ -3,6 +3,9 @@
 rule_files: [rules.yaml]
 evaluation_interval: 1m
 
+# Most scenarios send no operator metrics, so "operator down" is excluded from their "nothing is
+# firing" checks. It has a scenario of its own.
+
 tests:
   - name: the API stops working after two healthy hours
     interval: 1m
@@ -12,7 +15,7 @@ tests:
       - series: http_requests_total{job="inventory-api",route="/servers",status="503"}
         values: 0x120 100+100x59
     promql_expr_test:
-      - {eval_time: 119m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - {eval_time: 119m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
       - eval_time: 125m # paged within 5 minutes
         expr: count(ALERTS{alertname="InventoryApiErrors",severity="page",alertstate="firing"})
         exp_samples: [{value: 1}]
@@ -25,7 +28,7 @@ tests:
       - series: http_requests_total{job="inventory-api",route="/servers",status="500"}
         values: 0+1x600
     promql_expr_test:
-      - {eval_time: 600m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - {eval_time: 600m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
 
   - name: failing health probes do not count against the API
     interval: 1m
@@ -35,7 +38,7 @@ tests:
       - series: http_requests_total{job="inventory-api",route="/ready",status="503"}
         values: 0+100x120
     promql_expr_test:
-      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
 
   - name: every replacement is in time
     interval: 1m
@@ -45,7 +48,7 @@ tests:
       - series: metalforge_server_replacement_results_total{result="late"}
         values: 0x123
     promql_expr_test:
-      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - {eval_time: 120m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
 
   - name: a replacement runs over three minutes
     interval: 1m
@@ -55,7 +58,66 @@ tests:
       - series: metalforge_server_replacement_results_total{result="late"}
         values: 0x60 1x59
     promql_expr_test:
-      - {eval_time: 59m, expr: 'ALERTS{alertstate="firing"}', exp_samples: []}
+      - {eval_time: 59m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
       - eval_time: 63m
         expr: count(ALERTS{alertname="ServerReplacementSlow",severity="page",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  # A budget that reads NaN or nothing is useless. NaN would also stick for the whole 30 days.
+  - name: before any server error or any replacement, the budgets are still numbers
+    interval: 1m
+    input_series:
+      - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
+        values: 0+10x180
+      - series: metalforge_server_replacement_results_total{result="in_time"}
+        values: 0x120 1x60
+      - series: metalforge_server_replacement_results_total{result="late"}
+        values: 0x180
+    promql_expr_test:
+      - eval_time: 180m
+        expr: count(slo:period_error_budget_remaining:ratio == 1)
+        exp_samples: [{value: 2}]
+
+  - name: an API pod is lost
+    interval: 1m
+    input_series:
+      - series: kube_deployment_status_replicas_available{namespace="inventory",deployment="inventory-api"}
+        values: 2x10 1x10
+    promql_expr_test:
+      - {eval_time: 12m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - eval_time: 14m
+        expr: count(ALERTS{alertname="InventoryApiReplicaDown",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  - name: the operator disappears
+    interval: 1m
+    input_series:
+      - series: up{job="server-operator"}
+        values: 1x10 stale
+    promql_expr_test:
+      - {eval_time: 10m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - eval_time: 15m
+        expr: count(ALERTS{alertname="ServerOperatorDown",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  - name: a node stops being ready
+    interval: 1m
+    input_series:
+      - series: kube_node_status_condition{node="n1",condition="Ready",status="true"}
+        values: 1x10 0x10
+    promql_expr_test:
+      - {eval_time: 12m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - eval_time: 14m
+        expr: count(ALERTS{alertname="NodeNotReady",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  - name: the operator gives up on a server
+    interval: 1m
+    input_series:
+      - series: metalforge_server_given_up_total
+        values: 0x10 1x10
+    promql_expr_test:
+      - {eval_time: 10m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - eval_time: 12m
+        expr: count(ALERTS{alertname="ServerGivenUp",alertstate="firing"})
         exp_samples: [{value: 1}]

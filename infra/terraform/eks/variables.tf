@@ -67,9 +67,9 @@ variable "node_instance_types" {
 }
 
 variable "node_desired_size" {
-  description = "Number of worker nodes to start with."
+  description = "Number of worker nodes to start with. Two cannot hold the platform and its monitoring."
   type        = number
-  default     = 2
+  default     = 3
 }
 
 variable "node_min_size" {

@@ -1,0 +1,29 @@
+# Things the SLO burn-rate alerts cannot see: something is gone, so there is nothing to count.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: platform
+      rules:
+        - alert: InventoryApiReplicaDown
+          expr: kube_deployment_status_replicas_available{namespace="inventory",deployment="inventory-api"} < 2
+          for: 2m
+          labels: {severity: page}
+          annotations: {summary: The inventory API has fewer than 2 ready pods.}
+        - alert: ServerOperatorDown
+          expr: absent(up{job="server-operator"} == 1)
+          for: 2m
+          labels: {severity: page}
+          annotations: {summary: No server operator is running. Dead servers will not be replaced.}
+        - alert: NodeNotReady
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 2m
+          labels: {severity: page}
+          annotations: {summary: "Node {{ $labels.node }} is not ready."}
+        - alert: ServerGivenUp
+          expr: increase(metalforge_server_given_up_total[5m]) > 0
+          labels: {severity: page}
+          annotations: {summary: The operator stopped replacing a server that keeps failing.}

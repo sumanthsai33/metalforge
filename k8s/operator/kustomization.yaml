@@ -7,10 +7,11 @@ resources:
   - crd.yaml
   - rbac.yaml
   - deployment.yaml
+  - service.yaml
   - networkpolicy.yaml
 
 # Keep in step with ../inventory-api/kustomization.yaml (tests/test_manifests.py checks it).
 images:
   - name: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
-    newTag: bc8e5fc81a3bb7bd4e72157c37ffa29464a85483
-    digest: sha256:2ee71eaf9b3181d01782a954eed640ba5e4feb16ec3751c60636062bcb4804d5
+    newTag: 008ea90045ee64d9d5d6e517ca00648cfc7363e3
+    digest: sha256:9ecc52fd11f13e2933bfe8765c506880f43127fff0629955ba6b6fe72b81efec
