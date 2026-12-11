@@ -99,8 +99,13 @@ Logs are one JSON object per line, and each request line names its caller (`role
 | 95% of dead servers are `Ready` again within 3 minutes | the operator judges each replacement once; one that never finishes counts as late |
 
 Defined in [`k8s/slo/slos.yaml`](../k8s/slo/slos.yaml). Sloth generates multi-window burn-rate
-alerts, a page for a fast burn and a ticket for a slow one, and `promtool` tests them against
-simulated failures on every push. They are not deployed yet.
+alerts, a page for a fast burn and a ticket for a slow one. Four more cover what burn rates cannot
+see: a lost API pod, a missing operator, a node not ready, and a server the operator gave up on.
+`promtool` tests all of them against simulated failures on every push.
+
+Prometheus scrapes the API and the operator, Alloy ships pod logs to Loki, Grafana shows both, and
+Alertmanager emails through SNS with its own IAM role. Everything is kept on the node and goes with
+the cluster. Run on a local cluster; not yet on AWS.
 
 The 3 minutes start when the operator notices. A hung machine takes about 7 minutes to be noticed
 ([results](results.md#the-operator-replaces-dead-servers)), which this promise does not cover.
@@ -128,6 +133,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 
 | What breaks | What happens | Recovery |
 |---|---|---|
+| A monitoring pod or its node is lost | Metrics and logs kept on that node are gone; alerting stops until it restarts | Automatic restart. Production: persistent storage and a second Alertmanager |
 | Database down or rebooting | Requests get `503` with `Retry-After`. Pods turn unready and the ALB stops sending to them. Nothing restarts | Automatic: measured about 20 s for a reboot |
 | One API pod dies | Readiness fails and the ALB routes around it; liveness restarts it | Automatic |
 | A Spot node is reclaimed | Its pods move to the other node; the node group starts a replacement | Automatic (2 replicas across AZs) |

@@ -17,6 +17,14 @@ spec:
         - ipBlock: { cidr: 10.20.101.0/24 }
       ports:
         - { protocol: TCP, port: 8000 }
+    # Prometheus, for /metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 8000 }
     # The server operator, which checks and removes inventory records.
     - from:
         - namespaceSelector:

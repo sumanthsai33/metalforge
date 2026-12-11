@@ -57,3 +57,9 @@ variable "images_to_keep" {
   type        = number
   default     = 10
 }
+
+variable "alert_email" {
+  description = "Who receives alerts. Set in a git-ignored terraform.tfvars; empty for no subscription."
+  type        = string
+  default     = ""
+}

@@ -1,0 +1,184 @@
+# Prometheus, Alertmanager and Grafana; Loki and Alloy for logs; then our rules and dashboard
+# (k8s/monitoring). Everything is kept on the node and goes with the cluster. The namespace, the
+# Grafana password and Alertmanager's AWS role come from infra/terraform/platform.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 95.0.0
+    helm:
+      releaseName: monitoring
+      valuesObject:
+        fullnameOverride: monitoring
+        defaultRules: {create: false} # only alerts someone would act on (k8s/monitoring, k8s/slo)
+        nodeExporter: {enabled: false} # needs host access; node health comes from kube-state-metrics
+        # EKS runs the control plane; there is nothing here to scrape.
+        kubeControllerManager: {enabled: false}
+        kubeScheduler: {enabled: false}
+        kubeEtcd: {enabled: false}
+        kubeProxy: {enabled: false}
+        coreDns: {enabled: false}
+        prometheusOperator:
+          admissionWebhooks: {enabled: false}
+          tls: {enabled: false}
+        prometheus:
+          prometheusSpec:
+            # Read ServiceMonitors and rules from the whole cluster, not only this chart's own.
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            retention: 6h
+            evaluationInterval: 30s
+            resources:
+              requests: {cpu: 100m, memory: 512Mi}
+              limits: {memory: 1Gi}
+        grafana:
+          fullnameOverride: grafana
+          admin: {existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password}
+          additionalDataSources:
+            - {name: Loki, type: loki, uid: loki, url: "http://loki.monitoring.svc:3100"}
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+        alertmanager:
+          serviceAccount: {name: alertmanager} # Pod Identity gives it sns:Publish
+          config:
+            global: {resolve_timeout: 5m}
+            route:
+              receiver: email
+              group_by: [alertname, sloth_service]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 4h
+              routes: [] # the chart's default route names a receiver that is not in the list below
+            inhibit_rules:
+              - source_matchers: ['severity="page"']
+                target_matchers: ['severity="ticket"']
+                equal: [alertname, sloth_service]
+            receivers:
+              - name: email
+                sns_configs:
+                  - topic_arn: arn:aws:sns:ap-south-1:532041935241:metalforge-sns-alerts
+                    sigv4: {region: ap-south-1}
+                    subject: '[{{ .Status }}] {{ .CommonLabels.alertname }}'
+                    message: |-
+                      {{ range .Alerts }}{{ .Labels.severity }}: {{ .Annotations.summary }}
+                      {{ end }}
+                    send_resolved: true
+  destination:
+    name: local-cluster
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true] # the CRDs are too large for client-side apply
+    retry: {limit: 5, backoff: {duration: 20s, factor: 2, maxDuration: 3m}}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: loki
+    targetRevision: 22.0.0
+    helm:
+      valuesObject:
+        fullnameOverride: loki
+        deploymentMode: Monolithic
+        loki:
+          auth_enabled: false # one tenant, reachable only inside the cluster
+          commonConfig: {replication_factor: 1}
+          storage: {type: filesystem}
+          useTestSchema: true # logs live as long as the pod; no data to migrate
+        write: {replicas: 0} # the other deployment mode, switched off
+        read: {replicas: 0}
+        backend: {replicas: 0}
+        singleBinary:
+          replicas: 1
+          persistence: {enabled: false}
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+        gateway: {enabled: false}
+        chunksCache: {enabled: false}
+        resultsCache: {enabled: false}
+        lokiCanary: {enabled: false}
+        test: {enabled: false}
+        sidecar:
+          rules: {enabled: false}
+  destination:
+    name: local-cluster
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: alloy
+    targetRevision: 1.16.1
+    helm:
+      valuesObject:
+        fullnameOverride: alloy
+        controller: {type: deployment} # reads logs through the Kubernetes API, no host access
+        alloy:
+          configMap:
+            content: |
+              discovery.kubernetes "pods" {
+                role = "pod"
+              }
+              discovery.relabel "pods" {
+                targets = discovery.kubernetes.pods.targets
+                rule {
+                  source_labels = ["__meta_kubernetes_namespace"]
+                  target_label  = "namespace"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_name"]
+                  target_label  = "pod"
+                }
+              }
+              loki.source.kubernetes "pods" {
+                targets    = discovery.relabel.pods.output
+                forward_to = [loki.write.default.receiver]
+              }
+              loki.write "default" {
+                endpoint {
+                  url = "http://loki.monitoring.svc:3100/loki/api/v1/push"
+                }
+              }
+  destination:
+    name: local-cluster
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-rules
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/sumanthsai33/metalforge.git
+    targetRevision: main
+    path: k8s/monitoring
+  destination:
+    name: local-cluster
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 10, backoff: {duration: 20s, factor: 2, maxDuration: 3m}} # waits for the CRDs

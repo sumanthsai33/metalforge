@@ -80,6 +80,19 @@ kubectl -n fleet get servers          # PHASE goes Provisioning -> Ready
 
 To add or remove a machine, add or remove a file in `k8s/servers/` and merge.
 
+## Monitoring
+
+Alerts are published to an SNS topic in the permanent `ecr-oidc` layer. For email, put your address
+in a git-ignored `infra/terraform/ecr-oidc/terraform.tfvars`, apply that layer once, then click the
+confirmation link AWS sends:
+
+```hcl
+alert_email = "you@example.com"
+```
+
+`make deploy` installs Prometheus, Alertmanager, Grafana, Loki and Alloy through Argo CD. Nothing is
+published to the internet; `make ui` opens them on localhost.
+
 ## Call the API
 
 Every `/servers` call needs a header built from AWS credentials you already have. It is valid for

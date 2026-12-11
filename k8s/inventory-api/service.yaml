@@ -3,6 +3,7 @@ kind: Service
 metadata:
   name: inventory-api
   namespace: inventory
+  labels: {app: inventory-api} # the ServiceMonitor selects by this
 spec:
   type: ClusterIP # reachable only inside the cluster; the ALB sends traffic straight to pod IPs
   selector:

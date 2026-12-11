@@ -1,0 +1,24 @@
+# The job label on each series is the Service's name; the SLOs and alerts rely on it.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inventory-api
+  namespace: monitoring
+spec:
+  namespaceSelector: {matchNames: [inventory]}
+  selector:
+    matchLabels: {app: inventory-api}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: server-operator
+  namespace: monitoring
+spec:
+  namespaceSelector: {matchNames: [fleet]}
+  selector:
+    matchLabels: {app: server-operator}
+  endpoints:
+    - {port: metrics, path: /metrics, interval: 15s}

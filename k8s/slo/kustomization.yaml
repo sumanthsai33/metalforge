@@ -1,0 +1,6 @@
+# Only the generated rules are applied; slos.yaml is their source (`make slo-rules`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - rules.yaml

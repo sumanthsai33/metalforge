@@ -16,9 +16,9 @@ spec:
   - name: sloth-slo-sli-recordings-inventory-api-availability
     rules:
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[5m])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[5m])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[5m])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[5m])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -26,9 +26,9 @@ spec:
         sloth_window: 5m
       record: slo:sli_error:ratio_rate5m
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[30m])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[30m])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[30m])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[30m])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -36,9 +36,9 @@ spec:
         sloth_window: 30m
       record: slo:sli_error:ratio_rate30m
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[1h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[1h])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[1h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[1h])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -46,9 +46,9 @@ spec:
         sloth_window: 1h
       record: slo:sli_error:ratio_rate1h
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[2h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[2h])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[2h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[2h])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -56,9 +56,9 @@ spec:
         sloth_window: 2h
       record: slo:sli_error:ratio_rate2h
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[6h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[6h])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[6h])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[6h])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -66,9 +66,9 @@ spec:
         sloth_window: 6h
       record: slo:sli_error:ratio_rate6h
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[1d])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[1d])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[1d])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[1d])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -76,9 +76,9 @@ spec:
         sloth_window: 1d
       record: slo:sli_error:ratio_rate1d
     - expr: |
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[3d])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*",status=~"5.."}[3d])) or vector(0))
         /
-        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[3d])))
+        (sum(rate(http_requests_total{job="inventory-api",route=~"/servers.*"}[3d])) > 0)
       labels:
         sloth_id: inventory-api-availability
         sloth_service: inventory-api
@@ -212,7 +212,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[5m])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[5m])))
+        (sum(rate(metalforge_server_replacement_results_total[5m])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -222,7 +222,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[30m])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[30m])))
+        (sum(rate(metalforge_server_replacement_results_total[30m])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -232,7 +232,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[1h])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[1h])))
+        (sum(rate(metalforge_server_replacement_results_total[1h])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -242,7 +242,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[2h])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[2h])))
+        (sum(rate(metalforge_server_replacement_results_total[2h])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -252,7 +252,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[6h])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[6h])))
+        (sum(rate(metalforge_server_replacement_results_total[6h])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -262,7 +262,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[1d])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[1d])))
+        (sum(rate(metalforge_server_replacement_results_total[1d])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator
@@ -272,7 +272,7 @@ spec:
     - expr: |
         (sum(rate(metalforge_server_replacement_results_total{result="late"}[3d])))
         /
-        (sum(rate(metalforge_server_replacement_results_total[3d])))
+        (sum(rate(metalforge_server_replacement_results_total[3d])) > 0)
       labels:
         sloth_id: server-operator-replacement-time
         sloth_service: server-operator

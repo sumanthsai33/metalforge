@@ -1,0 +1,17 @@
+# What is monitored and what raises an alert. The tools themselves come from their Helm charts
+# (k8s/argocd/monitoring.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../slo
+  - alerts.yaml
+  - servicemonitors.yaml
+
+configMapGenerator:
+  - name: grafana-dashboard-metalforge
+    namespace: monitoring
+    files: [metalforge.json=dashboard.json]
+    options:
+      disableNameSuffixHash: true
+      labels: {grafana_dashboard: "1"} # Grafana loads ConfigMaps with this label

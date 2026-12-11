@@ -1,0 +1,12 @@
+# Only so Prometheus can find the operator's /metrics (k8s/monitoring/servicemonitors.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: server-operator
+  namespace: fleet
+  labels: {app: server-operator}
+spec:
+  clusterIP: None
+  selector: {app: server-operator}
+  ports:
+    - {name: metrics, port: 9000, targetPort: metrics}

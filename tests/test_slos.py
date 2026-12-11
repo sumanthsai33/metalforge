@@ -33,7 +33,8 @@ def test_the_committed_rules_are_what_sloth_generates_from_the_slos() -> None:
 
 def test_alerts(tmp_path: Path) -> None:
     # promtool wants a plain rules file, not the Kubernetes objects Prometheus Operator reads.
-    groups = [g for d in documents((SLO / "rules.yaml").read_text()) for g in d["spec"]["groups"]]
+    files = (SLO / "rules.yaml", ROOT / "k8s" / "monitoring" / "alerts.yaml")
+    groups = [g for f in files for d in documents(f.read_text()) for g in d["spec"]["groups"]]
     (tmp_path / "rules.yaml").write_text(yaml.safe_dump({"groups": groups}))
     shutil.copy(ROOT / "tests" / "slo" / "cases.yaml", tmp_path)
     docker(
