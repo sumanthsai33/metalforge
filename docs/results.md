@@ -170,6 +170,26 @@ shared listing of the fleet in place of per-server calls. Neither is done yet.
 The last row is a limit of burn-rate alerts on rare events: with so few replacements, one late one
 is a 100% error rate. For a fleet this small that is acceptable, since someone should look.
 
+## Game day: the platform broken on purpose
+
+`make game-day` on AWS on 2026-12-11, with signed traffic running. Times start when the failure was
+caused; alert times are when Alertmanager had the alert. 11 emails sent through SNS, none failed.
+
+| Failure | Alerts | Recovered | As expected |
+|---|---|---|---|
+| API pod deleted | none, as intended | 7 s | yes |
+| Server instance terminated | none, as intended | 88 s | yes |
+| Server dies after every replacement | gave up 143 s, slow replacement 165 s | 238 s | yes |
+| Node's kubelet stopped for 5 min | node not ready and replica down, 200 s | 363 s | yes |
+| Database stopped for 20 min | replica down 164 s; **API error alert never** | about 5 min after the restart | **no** |
+
+It found two weaknesses. Neither is fixed yet.
+
+| Weakness | What happened | Planned fix |
+|---|---|---|
+| **The API error alert cannot see a total outage** | With the database down both pods turn unready, so the load balancer answers `503` itself (2,314 of them, against 652 successes in that run) and the API never counts them. The availability SLO would record nothing. The `promtool` tests passed because they supplied error counts that this outage does not produce | Measure availability from outside, through the load balancer |
+| **One Kyverno pod can stop the API from healing** | It was on the stopped node. Its check fails closed, so no replacement pod could be created, and retries then backed off: the API ran on one pod for about 11 min | Run 3 admission replicas, then repeat the node test |
+
 ## Replicas share one inventory
 
 The same create, sent 10 times through the load balancer to two replicas:

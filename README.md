@@ -68,9 +68,11 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Manual change made in the cluster | reverted by Argo CD in 2.5 s |
 | Database rebooted under the API | `503` only (never `500`), serving again in about 20 s, 0 restarts |
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
+| Game day: 5 failures injected on AWS | 4 behaved as expected; the fifth showed an alert that [cannot see a total outage](docs/results.md#game-day-the-platform-broken-on-purpose) |
+| Node lost → alert | 200 s |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 261 tests, scans, build, push, sign, verify | 2 min 39 s |
+| CI: lint, 262 tests, scans, build, push, sign, verify | 2 min 39 s |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
@@ -95,8 +97,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
   about 400 servers; the bottleneck is its thread pool, not CPU.
 
 **Delivery and operations**
-- **SLOs with tested alerts.** API availability and server replacement time, as burn-rate alerts that
-  are checked against simulated failures on every push.
+- **SLOs, then a game day to check them.** Burn-rate alerts are tested against simulated failures on
+  every push, then the live stack is broken on purpose. That showed what the simulations could not.
 - **GitOps.** Adding a server, an app change or a policy is a merge; Argo CD reverts manual drift.
 - **Gates that block.** Real-PostgreSQL tests, Trivy, Checkov and zizmor; any finding stops the release.
 - **Fails safe.** Liveness and readiness are separate, so a database outage never causes a restart
@@ -111,6 +113,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | A crashed server's record stayed in the inventory forever | After a crash: 3 records for 2 servers. Only a live machine could delete its own | The Auto Scaling group was replaced by the operator, which owns the whole lifecycle ([decision 015](docs/decisions.md#015--an-operator-owns-the-servers)) |
 | The security scanner had never scanned the CI workflow | Checkov skips a file it cannot parse, silently | zizmor added; it found 3 places where the job token stayed on disk |
 | Servers booted healthy but never registered | The OS's Python was 3.9; every test ran on 3.14 | cloud-init installs a pinned Python and `boto3` |
+| The API error alert is blind to a total outage (**open**) | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | Next: measure availability from outside the API |
+| One policy pod could block self-healing (**open**) | Its node was lost; the API ran on one pod for about 11 min | Next: 3 Kyverno admission replicas |
 | The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
 
 ## Read the code
@@ -141,7 +145,7 @@ Nine stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 261 tests (needs Docker)
+make setup && make test     # virtualenv, then 262 tests (needs Docker)
 make run                    # the API locally on :8000
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
@@ -155,7 +159,7 @@ Details: [docs/deploy.md](docs/deploy.md).
 app/               inventory API: storage, IAM authentication, metrics, JSON logs
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
-tests/             261 tests, against in-memory storage and a real PostgreSQL
+tests/             262 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform

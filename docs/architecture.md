@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 261 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 262 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -95,7 +95,7 @@ Logs are one JSON object per line, and each request line names its caller (`role
 
 | Promise, over 30 days | Counted from |
 |---|---|
-| 99.5% of inventory requests do not fail with a server error | the API's request counter, `/servers` only |
+| 99.5% of inventory requests do not fail with a server error | the API's request counter, `/servers` only. Known gap: it misses requests the load balancer rejects ([results](results.md#game-day-the-platform-broken-on-purpose)) |
 | 95% of dead servers are `Ready` again within 3 minutes | the operator judges each replacement once; one that never finishes counts as late |
 
 Defined in [`k8s/slo/slos.yaml`](../k8s/slo/slos.yaml). Sloth generates multi-window burn-rate
@@ -105,7 +105,8 @@ see: a lost API pod, a missing operator, a node not ready, and a server the oper
 
 Prometheus scrapes the API and the operator, Alloy ships pod logs to Loki, Grafana shows both, and
 Alertmanager emails through SNS with its own IAM role. Everything is kept on the node and goes with
-the cluster. Run on a local cluster; not yet on AWS.
+the cluster. A [game day](results.md#game-day-the-platform-broken-on-purpose) breaks the live stack
+and times the alerts.
 
 The 3 minutes start when the operator notices. A hung machine takes about 7 minutes to be noticed
 ([results](results.md#the-operator-replaces-dead-servers)), which this promise does not cover.
@@ -134,7 +135,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | What breaks | What happens | Recovery |
 |---|---|---|
 | A monitoring pod or its node is lost | Metrics and logs kept on that node are gone; alerting stops until it restarts | Automatic restart. Production: persistent storage and a second Alertmanager |
-| Database down or rebooting | Requests get `503` with `Retry-After`. Pods turn unready and the ALB stops sending to them. Nothing restarts | Automatic: measured about 20 s for a reboot |
+| Database down or rebooting | Requests get `503`. Pods turn unready and the ALB stops sending to them. Nothing restarts. The replica alert fires; the API error alert does not | Automatic: measured about 20 s for a reboot |
 | One API pod dies | Readiness fails and the ALB routes around it; liveness restarts it | Automatic |
 | A Spot node is reclaimed | Its pods move to the other node; the node group starts a replacement | Automatic (2 replicas across AZs) |
 | STS unreachable | Authenticated requests get `503`; `/health` and `/ready` are unaffected | Automatic once STS answers |
@@ -144,7 +145,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | RDS AZ fails | Single-AZ: database down until restored from backup | Production: Multi-AZ standby |
 | A fixable CVE appears in the base image | The build turns red and nothing is pushed | Bump the base image or the upgrade line |
 | An unsigned or foreign image is deployed | Kyverno refuses the pod; the running version keeps serving | Fix the pin in Git so it names a signed digest |
-| Kyverno is down | The policy fails closed: no new API pods are admitted; running pods are unaffected | Automatic once Kyverno is back |
+| Kyverno is down | The policy fails closed: no new API pods are admitted; running pods are unaffected. It is a single pod today: losing its node left the API on one pod for about 11 min | Automatic once Kyverno is back. Planned: 3 replicas |
 | Someone changes the cluster by hand | Argo CD reverts it (measured 2.5 s). The two ConfigMaps are the exception: Terraform owns them | Make the change in Git |
 | Signing or verification fails (Sigstore or GitHub down) | The run turns red; the image is in ECR but unsigned, and is not pinned for deployment | Push again once the service is back. Tags are immutable, so use a new commit |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
