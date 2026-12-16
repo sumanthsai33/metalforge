@@ -20,6 +20,7 @@ costs. Code comments refer to these by number.
 | [013](#013--keyless-image-signing) | Keyless cosign signing in CI | A cosign key pair or a KMS key |
 | [014](#014--terraform-owns-the-per-environment-settings-argo-cd-the-rest) | Terraform owns per-environment settings, Argo CD the rest | Committing the values to Git |
 | [015](#015--an-operator-owns-the-servers) | A Kubernetes operator launches and replaces servers | An Auto Scaling group |
+| [016](#016--servers-harden-themselves-at-boot) | Each server runs `ansible-pull` at boot | Pushing playbooks from a controller over SSM |
 
 ---
 
@@ -231,3 +232,22 @@ this project is meant to show).
 **Cost:** code to own that AWS ran before. Nothing replaces servers while the operator is down, and
 it cannot run without the cluster. Tearing down means deleting the servers first.
 
+
+---
+
+## 016 · Servers harden themselves at boot
+
+**Problem:** the operator replaces servers at any hour, so hardening that someone has to run
+afterwards would leave every replacement unhardened until they did.
+**Chosen:** cloud-init runs `ansible-pull` on the server, right after it registers, against
+`ansible/hardening.yml` in this repository.
+- No controller, no inventory and no SSH: a replacement hardens itself with the rest of its boot.
+- It runs after registration, so it cannot slow the 3-minute replacement promise.
+- Only `ansible.builtin` modules, since the Ansible that Amazon Linux ships has no collections.
+
+**Over:** pushing the playbook from a laptop or CI over SSM Session Manager (replacements stay
+unhardened until the next run, and the controller needs its own access to every server), and baking
+the settings into a custom image (a pipeline to build and rotate images for twenty lines of config).
+**Cost:** a server trusts whatever is on `main` when it boots, so `main` needs a passing CI run before
+a merge, and `ansible_ref` can pin a commit. If GitHub or the package mirror is down at boot, the
+server registers but stays unhardened. The first minutes after boot are unhardened too.

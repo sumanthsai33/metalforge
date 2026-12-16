@@ -132,7 +132,7 @@ Nine stops, in this order, cover the whole design:
 | 6 | [cloud-init/node.yaml.tftpl](cloud-init/node.yaml.tftpl) | How a bare instance becomes a registered server |
 | 7 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Gates, keyless push, signing, SBOM, provenance, verification |
 | 8 | [k8s/policies/require-signed-images.yaml](k8s/policies/require-signed-images.yaml) | How the cluster tells this pipeline's images from any other |
-| 9 | [docs/decisions.md](docs/decisions.md) | Fifteen decisions: what was chosen, what it beat, what it costs |
+| 9 | [docs/decisions.md](docs/decisions.md) | Sixteen decisions: what was chosen, what it beat, what it costs |
 
 ## Tech stack
 
