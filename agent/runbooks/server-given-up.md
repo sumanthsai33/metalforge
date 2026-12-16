@@ -19,6 +19,9 @@ about the new instances makes them die or never register.
 - The API or its load balancer was down while servers booted (the agent retries for about 13 minutes).
 - Capacity or quota in the Availability Zone.
 - A change to the role table, so the instance role gets `403` on registration.
+- The registration agent crashes at start: `journalctl -u metalforge-register` shows a Python
+  traceback. Seen twice: the OS's own Python was too old (3.9), and a systemd sandbox setting hid
+  `/proc/meminfo`, which gave `FileNotFoundError` and a failed unit.
 
 ## Proposed fix (needs a human)
 Fix the cause first. Then recreate the `Server` resource so the counter starts again. Replacing
