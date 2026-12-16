@@ -48,3 +48,10 @@ def test_the_role_applies_and_a_second_run_changes_nothing() -> None:
     }
     assert recap["first"]["failed"] == "0" and int(recap["first"]["changed"]) > 0
     assert recap["second"]["failed"] == "0" and recap["second"]["changed"] == "0"
+
+
+def test_the_agent_sandbox_leaves_proc_readable() -> None:
+    # The first real server showed it: ProcSubset=pid hid /proc/meminfo, which the agent reads.
+    sandbox = (ANSIBLE / "roles/hardening/files/agent-sandbox.conf").read_text()
+    assert "ProcSubset" not in sandbox.replace("# Not ProcSubset=pid", "")
+    assert "/proc/meminfo" in (ROOT / "cloud-init" / "node_agent.py").read_text()

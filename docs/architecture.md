@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 264 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 265 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -137,9 +137,9 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 |---|---|---|
 | The probe exporter is down | The availability probe has no data, so its alert stays silent; the replica alert still covers a lost API | Automatic restart |
 | A monitoring pod or its node is lost | Metrics and logs kept on that node are gone; alerting stops until it restarts | Automatic restart. Production: persistent storage and a second Alertmanager |
-| Database down or rebooting | Requests get `503`. Pods turn unready and the ALB stops sending to them. Nothing restarts. The replica alert fires; the API error alert does not | Automatic: measured about 20 s for a reboot |
+| Database down or rebooting | Requests get `503`. Pods turn unready and the ALB stops sending to them. Nothing restarts. The replica alert fires, and the availability probe pages after about 2 min | Automatic: measured about 20 s for a reboot |
 | One API pod dies | Readiness fails and the ALB routes around it; liveness restarts it | Automatic |
-| A Spot node is reclaimed | Its pods move to the other node; the node group starts a replacement | Automatic (2 replicas across AZs) |
+| A Spot node is reclaimed | Its pods move to the other nodes; the node group starts a replacement. Seen once during testing | Automatic (2 replicas across AZs) |
 | STS unreachable | Authenticated requests get `503`; `/health` and `/ready` are unaffected | Automatic once STS answers |
 | Auth settings missing | The API refuses to start, instead of running open | Set the role table, redeploy |
 | A role not in the table | `403`, logged with the role name | Add one line to the role table |

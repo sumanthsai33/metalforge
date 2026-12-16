@@ -59,7 +59,7 @@ controller). At 384 MiB it stayed up.
 | `data` | 16 | about 11 min (almost all RDS) |
 | `fleet` | 16 | under 1 min (the group and the load balancer; servers boot in the background) |
 | Bootstrap Job, migrate Job, API pods ready | | 5 s, 10 s, 1 s |
-| `platform` | 11 | a few minutes (the first attempt failed while the new IAM role was still propagating) |
+| `platform` | 23 | about 10 min: the Argo CD capability takes 7 min 21 s, and now works first time after a 90 s wait (two earlier builds failed once while the role propagated) |
 | Running cost | | about 0.34 USD an hour with the fleet and Argo CD, destroyed after each session |
 
 ## Servers build themselves
@@ -172,8 +172,10 @@ is a 100% error rate. For a fleet this small that is acceptable, since someone s
 
 ## Game day: the platform broken on purpose
 
-`make game-day` on AWS on 2026-12-11, with signed traffic running. Times start when the failure was
-caused; alert times are when Alertmanager had the alert. 11 emails sent through SNS, none failed.
+`make game-day` on AWS, with signed traffic running. Times start when the failure was caused; alert
+times are when Alertmanager had the alert.
+
+**First run, 2026-12-11.** 11 emails sent through SNS, none failed.
 
 | Failure | Alerts | Recovered | As expected |
 |---|---|---|---|
@@ -183,12 +185,56 @@ caused; alert times are when Alertmanager had the alert. 11 emails sent through 
 | Node's kubelet stopped for 5 min | node not ready and replica down, 200 s | 363 s | yes |
 | Database stopped for 20 min | replica down 164 s; **API error alert never** | about 5 min after the restart | **no** |
 
-It found two weaknesses. Neither is fixed yet.
+It found two weaknesses:
 
-| Weakness | What happened | Planned fix |
+| Weakness | What happened | Fix |
 |---|---|---|
-| **The API error alert cannot see a total outage** | With the database down both pods turn unready, so the load balancer answers `503` itself (2,314 of them, against 652 successes in that run) and the API never counts them. The availability SLO would record nothing. The `promtool` tests passed because they supplied error counts that this outage does not produce | Measure availability from outside, through the load balancer |
-| **One Kyverno pod can stop the API from healing** | It was on the stopped node. Its check fails closed, so no replacement pod could be created, and retries then backed off: the API ran on one pod for about 11 min | Run 3 admission replicas, then repeat the node test |
+| **The API error alert could not see a total outage** | With the database down both pods turn unready, so the load balancer answers `503` itself (2,314 of them, against 652 successes in that run) and the API never counts them. The availability SLO would record nothing. The `promtool` tests passed because they supplied error counts that this outage does not produce | A probe asks the API through its Service every 15 s, and a second availability promise counts failed probes |
+| **One Kyverno pod could stop the API from healing** | It was on the stopped node. Its check fails closed, so no replacement pod could be created, and retries then backed off: the API ran on one pod for about 11 min | 3 admission replicas |
+
+**Rerun after the fixes, 2026-12-16** (a fresh stack, 3 tests):
+
+| Failure | Alerts | Recovered | As expected |
+|---|---|---|---|
+| Server instance terminated | none, as intended | 89 s | yes |
+| Node's kubelet stopped for 5 min | node not ready, 205 s | 317 s | yes |
+| Database stopped | **`InventoryApiUnreachable` page 124 s**, API error ticket 53 s, replica down 164 s | first back at 526 s (see below) | yes |
+
+- **The availability alert now fires** at 124 s, ahead of the replica alert. Clients got 777 `503`s
+  against 421 successes in that run; 7 emails sent, none failed.
+- **The database came back twice.** RDS reported `started`, then shut down and restarted about 8 s
+  later while it applied its monitoring settings, a second outage of about 2 min. Recovery to a
+  stable database took nearer 10 min than the 526 s at which it first answered.
+- **Not repeated:** the exact Kyverno case, an API pod to replace while a replica is down. The node
+  stopped held a Kyverno replica but no API pod, and the API was unaffected. The first test above
+  only shows 3 replicas running and one lost without effect.
+- **A real Spot reclaim** replaced a node before these tests started; EKS launched a new one and
+  Prometheus and Alertmanager restarted on it.
+
+## Servers harden themselves
+
+An Ansible role applied at boot by each server after it registers
+([decision 016](decisions.md#016--servers-harden-themselves-at-boot)). Measured on running servers:
+
+| Measure | Before | After |
+|---|---|---|
+| Registration agent, `systemd-analyze security` exposure | 9.6 UNSAFE | **1.5 OK** |
+| Lynis hardening index (3.1.7) | 68 | **75** |
+| Lynis suggestions | 36 | 21 |
+| Replacement, terminate → `Ready` | 88 s | 89 s |
+| Role applied twice in an Amazon Linux 2023 container | 10 changes | 0 changes |
+
+The Lynis gain is modest because Amazon Linux 2023 starts well configured. The baseline was a plain
+instance of the same image, launched for the measurement and terminated.
+
+**A bug only a real server showed.** The sandbox included `ProcSubset=pid`, which hides
+`/proc/meminfo`; the agent reads it, so its restart failed. The server stayed registered because
+registration runs before hardening, which is why that order was chosen. The line was removed, proved
+on the live server (agent active, registered with `200`), and a test now guards it. A container
+test could not have found it.
+
+**The database password** lives in Secrets Manager, owned by RDS, with automatic rotation on
+(every 7 days; checked, next rotation 2026-12-23). Only the bootstrap Job's role can read it.
 
 ## Replicas share one inventory
 
