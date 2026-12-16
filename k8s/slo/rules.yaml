@@ -192,6 +192,185 @@ spec:
       labels:
         severity: ticket
         sloth_severity: ticket
+  - name: sloth-slo-sli-recordings-inventory-api-reachability
+    rules:
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[5m])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[5m])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[5m])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 5m
+      record: slo:sli_error:ratio_rate5m
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[30m])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[30m])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[30m])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 30m
+      record: slo:sli_error:ratio_rate30m
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[1h])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1h])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 1h
+      record: slo:sli_error:ratio_rate1h
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[2h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[2h])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[2h])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 2h
+      record: slo:sli_error:ratio_rate2h
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[6h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[6h])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[6h])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 6h
+      record: slo:sli_error:ratio_rate6h
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1d])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[1d])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1d])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 1d
+      record: slo:sli_error:ratio_rate1d
+    - expr: |
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[3d])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[3d])) or vector(0))
+        /
+        (sum(count_over_time(probe_success{job="inventory-api-probe"}[3d])) > 0)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 3d
+      record: slo:sli_error:ratio_rate3d
+    - expr: |
+        sum_over_time(slo:sli_error:ratio_rate5m{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}[30d])
+        / ignoring (sloth_window)
+        count_over_time(slo:sli_error:ratio_rate5m{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}[30d])
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_window: 30d
+      record: slo:sli_error:ratio_rate30d
+  - name: sloth-slo-meta-recordings-inventory-api-reachability
+    rules:
+    - expr: vector(0.995)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:objective:ratio
+    - expr: vector(1-0.995)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:error_budget:ratio
+    - expr: vector(30)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:time_period:days
+    - expr: |
+        slo:sli_error:ratio_rate5m{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:current_burn_rate:ratio
+    - expr: |
+        slo:sli_error:ratio_rate30d{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}
+        / on(sloth_id, sloth_slo, sloth_service) group_left
+        slo:error_budget:ratio{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"}
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:period_burn_rate:ratio
+    - expr: 1 - slo:period_burn_rate:ratio{sloth_id="inventory-api-reachability",
+        sloth_service="inventory-api", sloth_slo="reachability"}
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_service: inventory-api
+        sloth_slo: reachability
+      record: slo:period_error_budget_remaining:ratio
+    - expr: vector(1)
+      labels:
+        sloth_id: inventory-api-reachability
+        sloth_mode: cli-gen-k8s
+        sloth_objective: "99.5"
+        sloth_service: inventory-api
+        sloth_slo: reachability
+        sloth_spec: sloth.slok.dev/v1
+        sloth_version: v0.16.0
+      record: sloth_slo_info
+  - name: sloth-slo-alerts-inventory-api-reachability
+    rules:
+    - alert: InventoryApiUnreachable
+      annotations:
+        summary: The inventory API is not answering, so its availability SLO is burning.
+        title: (page) {{$labels.sloth_service}} {{$labels.sloth_slo}} SLO error budget
+          burn rate is too fast.
+      expr: |
+        (
+            max(slo:sli_error:ratio_rate5m{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (14.4 * 0.005)) without (sloth_window)
+            and
+            max(slo:sli_error:ratio_rate1h{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (14.4 * 0.005)) without (sloth_window)
+        )
+        or
+        (
+            max(slo:sli_error:ratio_rate30m{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (6 * 0.005)) without (sloth_window)
+            and
+            max(slo:sli_error:ratio_rate6h{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (6 * 0.005)) without (sloth_window)
+        )
+      labels:
+        severity: page
+        sloth_severity: page
+    - alert: InventoryApiUnreachable
+      annotations:
+        summary: The inventory API is not answering, so its availability SLO is burning.
+        title: (ticket) {{$labels.sloth_service}} {{$labels.sloth_slo}} SLO error
+          budget burn rate is too fast.
+      expr: |
+        (
+            max(slo:sli_error:ratio_rate2h{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (3 * 0.005)) without (sloth_window)
+            and
+            max(slo:sli_error:ratio_rate1d{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (3 * 0.005)) without (sloth_window)
+        )
+        or
+        (
+            max(slo:sli_error:ratio_rate6h{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (1 * 0.005)) without (sloth_window)
+            and
+            max(slo:sli_error:ratio_rate3d{sloth_id="inventory-api-reachability", sloth_service="inventory-api", sloth_slo="reachability"} > (1 * 0.005)) without (sloth_window)
+        )
+      labels:
+        severity: ticket
+        sloth_severity: ticket
 
 ---
 # Code generated by Sloth (v0.16.0): https://github.com/slok/sloth.

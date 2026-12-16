@@ -87,7 +87,7 @@ down: ## Delete the servers, then destroy the stack (each plan waits for "yes")
 	$(MAKE) servers-gone
 	@set -e; if $(KUBECTL) get crd applications.argoproj.io >/dev/null 2>&1; then \
 	  $(KUBECTL) -n argocd delete application operator inventory-api policies kyverno \
-	    monitoring-rules alloy loki kube-prometheus-stack --ignore-not-found; \
+	    monitoring-rules blackbox-exporter alloy loki kube-prometheus-stack --ignore-not-found; \
 	  $(KUBECTL) -n inventory delete ingress/inventory-api targetgroupbinding/inventory-api-internal \
 	    --ignore-not-found --timeout=3m; \
 	fi

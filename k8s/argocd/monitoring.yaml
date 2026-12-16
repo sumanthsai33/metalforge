@@ -32,6 +32,7 @@ spec:
             # Read ServiceMonitors and rules from the whole cluster, not only this chart's own.
             serviceMonitorSelectorNilUsesHelmValues: false
             ruleSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
             retention: 6h
             evaluationInterval: 30s
             resources:
@@ -175,6 +176,43 @@ spec:
     namespace: monitoring
   syncPolicy:
     automated: {prune: true, selfHeal: true}
+---
+# Sends the probe requests that k8s/monitoring/probe.yaml describes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: blackbox-exporter
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-blackbox-exporter
+    targetRevision: 12.1.1
+    helm:
+      releaseName: blackbox-exporter
+      valuesObject:
+        fullnameOverride: blackbox-exporter
+        config:
+          modules:
+            # The API answers 401 to a request without an IAM signature: that is "up". No ready
+            # pod means no answer at all, which is the failure this probe exists to see.
+            api_answers:
+              prober: http
+              timeout: 5s
+              http:
+                valid_status_codes: [401]
+                preferred_ip_protocol: ip4
+        resources:
+          requests: {cpu: 20m, memory: 32Mi}
+          limits: {memory: 64Mi}
+  destination:
+    name: local-cluster
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+    retry: {limit: 5, backoff: {duration: 20s, factor: 2, maxDuration: 3m}}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

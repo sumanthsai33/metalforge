@@ -1,0 +1,17 @@
+# Asks the API's Service for /servers every 15 s, as a client inside the cluster would. The job
+# name is what the "reachability" SLO in k8s/slo/slos.yaml counts.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: inventory-api
+  namespace: monitoring
+spec:
+  jobName: inventory-api-probe
+  interval: 15s
+  scrapeTimeout: 10s
+  module: api_answers
+  prober:
+    url: blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static: [http://inventory-api.inventory.svc/servers]

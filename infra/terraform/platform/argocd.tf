@@ -35,12 +35,23 @@ resource "aws_iam_role" "argocd" {
   assume_role_policy = data.aws_iam_policy_document.argocd_assume.json
 }
 
+# EKS checks the role as soon as it is asked to use it, and a role created seconds earlier is not
+# yet visible everywhere in IAM: both fresh builds failed here with InvalidParameterException and
+# worked on a retry minutes later. The wait makes the first build succeed.
+resource "time_sleep" "argocd_role_propagation" {
+  create_duration = "90s"
+
+  depends_on = [aws_iam_role.argocd]
+}
+
 resource "aws_eks_capability" "argocd" {
   cluster_name              = local.eks.cluster_name
   capability_name           = "${var.project}-argocd"
   type                      = "ARGOCD"
   role_arn                  = aws_iam_role.argocd.arn
   delete_propagation_policy = "RETAIN"
+
+  depends_on = [time_sleep.argocd_role_propagation]
 
   configuration {
     argo_cd {
