@@ -13,6 +13,10 @@ spec:
     targetRevision: 3.10.0
     helm:
       valuesObject:
+        admissionController:
+          # It checks every pod and fails closed. One copy on a lost node left the API unable to
+          # replace its own pod for about 11 minutes (game day); three spread over the nodes cannot.
+          replicas: 3
         reportsController:
           # It re-verifies the signatures of running pods; at the chart's 128Mi it was OOMKilled.
           resources:
