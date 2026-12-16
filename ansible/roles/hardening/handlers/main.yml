@@ -1,0 +1,19 @@
+---
+# -e: a key this kernel does not have is skipped instead of failing the whole run.
+- name: Reload kernel parameters
+  ansible.builtin.command: sysctl -e --system
+  changed_when: true
+  when: not hardening_in_container
+
+- name: Load audit rules
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+  when: not hardening_in_container
+
+# Registers again, which only refreshes the record; it also proves the sandboxed agent still works.
+- name: Restart the registration agent
+  ansible.builtin.systemd:
+    name: metalforge-register.service
+    state: restarted
+    daemon_reload: true
+  when: not hardening_in_container

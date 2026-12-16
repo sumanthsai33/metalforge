@@ -72,7 +72,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Node lost → alert | 200 s |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 262 tests, scans, build, push, sign, verify | 2 min 39 s |
+| CI: lint, 264 tests, scans, build, push, sign, verify | 2 min 39 s |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
@@ -136,7 +136,7 @@ Nine stops, in this order, cover the whole design:
 ## Tech stack
 
 **AWS** VPC · EC2 · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
-**Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
+**Infrastructure** Terraform · cloud-init · Ansible · ansible-lint · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
 **Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · SNS · Sloth · promtool ·
@@ -145,7 +145,7 @@ Nine stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 262 tests (needs Docker)
+make setup && make test     # virtualenv, then 264 tests (needs Docker)
 make run                    # the API locally on :8000
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
@@ -159,7 +159,8 @@ Details: [docs/deploy.md](docs/deploy.md).
 app/               inventory API: storage, IAM authentication, metrics, JSON logs
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
-tests/             262 tests, against in-memory storage and a real PostgreSQL
+ansible/           the hardening role every server applies to itself at boot
+tests/             264 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
@@ -177,5 +178,6 @@ docs/              architecture · decisions · deploy · results
 - [x] GitOps with Argo CD, and a signed supply chain enforced in the cluster
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
+- [ ] Hardened servers: an Ansible role every server applies at boot, measured before and after
 - [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
 - [ ] Private access only, and a 3-minute demo video

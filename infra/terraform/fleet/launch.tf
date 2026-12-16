@@ -40,8 +40,10 @@ locals {
   }
 
   user_data = templatefile("${path.module}/../../../cloud-init/node.yaml.tftpl", {
-    files         = { for path, source in local.agent_files : path => base64gzip(file(source)) }
-    boto3_version = regex("(?m)^boto3==([0-9.]+)", file("${path.module}/../../../requirements.txt"))[0]
+    files            = { for path, source in local.agent_files : path => base64gzip(file(source)) }
+    ansible_repo_url = var.ansible_repo_url
+    ansible_ref      = var.ansible_ref
+    boto3_version    = regex("(?m)^boto3==([0-9.]+)", file("${path.module}/../../../requirements.txt"))[0]
     settings = {
       REGION   = var.region
       AUDIENCE = var.api_audience

@@ -1,0 +1,22 @@
+---
+- name: Install the automatic updater
+  ansible.builtin.dnf:
+    name: dnf-automatic
+    state: present
+
+# Security fixes only, never a reboot: a server that restarts itself would look dead to the
+# operator. A new image replaces old servers through the launch template instead.
+- name: Apply security updates unattended
+  ansible.builtin.copy:
+    src: dnf-automatic.conf
+    dest: /etc/dnf/automatic.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Run the updater daily
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+  when: not hardening_in_container

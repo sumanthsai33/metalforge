@@ -1,0 +1,33 @@
+---
+# A server image has these; a minimal container image may not, and the role should not care.
+- name: Make sure the configuration directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/ssh/sshd_config.d
+    - /etc/sysctl.d
+    - /etc/modprobe.d
+
+- name: Turn off remote login
+  ansible.builtin.import_tasks: ssh.yml
+  tags: [ssh]
+
+- name: Harden the kernel's network and memory settings
+  ansible.builtin.import_tasks: kernel.yml
+  tags: [kernel]
+
+- name: Record security-relevant events
+  ansible.builtin.import_tasks: audit.yml
+  tags: [audit]
+
+- name: Install security updates by themselves
+  ansible.builtin.import_tasks: updates.yml
+  tags: [updates]
+
+- name: Confine the registration agent
+  ansible.builtin.import_tasks: agent.yml
+  tags: [agent]

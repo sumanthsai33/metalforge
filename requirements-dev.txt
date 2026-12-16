@@ -1,4 +1,6 @@
 -r requirements.txt
+ansible-core==2.22.1
+ansible-lint==26.11.1
 httpx2==2.18.0
 pytest==9.2.0
 ruff==0.17.6

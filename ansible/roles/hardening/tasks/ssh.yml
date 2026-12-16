@@ -1,0 +1,19 @@
+---
+# Nobody logs in over SSH: there is no key pair and no inbound rule. Operators use SSM Session
+# Manager, which is logged in CloudTrail. The configuration below applies if someone ever unmasks
+# the service.
+- name: Refuse passwords and root over SSH
+  ansible.builtin.copy:
+    src: sshd-hardening.conf
+    dest: /etc/ssh/sshd_config.d/10-metalforge.conf
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Stop and mask the SSH daemon
+  ansible.builtin.systemd:
+    name: sshd.service
+    state: stopped
+    enabled: false
+    masked: true
+  when: not hardening_in_container

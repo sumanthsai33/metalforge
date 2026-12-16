@@ -44,3 +44,8 @@ runcmd:
   - python3.12 -m pip install --quiet --no-cache-dir boto3==${boto3_version}
   - systemctl daemon-reload
   - systemctl enable --now metalforge-register.service
+  # Hardening comes after registration so it cannot delay it: the operator judges a replacement by
+  # when the server registers. If GitHub or the package mirror is down the server stays registered
+  # but unhardened, and the failure is in /var/log/cloud-init-output.log. The role is in ansible/.
+  - dnf install -y --quiet ansible-core git
+  - HOME=/root ansible-pull --url ${ansible_repo_url} --checkout ${ansible_ref} --purge --inventory localhost, ansible/hardening.yml

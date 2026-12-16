@@ -1,0 +1,21 @@
+---
+- name: Install the audit daemon
+  ansible.builtin.dnf:
+    name: audit
+    state: present
+
+- name: Watch identity files, remote-login settings, the agent and the clock
+  ansible.builtin.copy:
+    src: audit.rules
+    dest: /etc/audit/rules.d/metalforge.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Load audit rules
+
+- name: Run the audit daemon
+  ansible.builtin.systemd:
+    name: auditd.service
+    enabled: true
+    state: started
+  when: not hardening_in_container

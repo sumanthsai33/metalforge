@@ -1,0 +1,4 @@
+---
+# Containers cannot change kernel settings or run systemd, so those tasks are skipped there. The
+# tests apply the role in an Amazon Linux container to check everything that does not need them.
+hardening_in_container: "{{ (ansible_facts['virtualization_type'] | default('')) in ['container', 'docker', 'podman'] }}"
