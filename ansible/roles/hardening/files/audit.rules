@@ -1,0 +1,13 @@
+# Written by Ansible (ansible/roles/hardening). Who changed what that decides who can log in, what
+# the agent is, and what time it is.
+-w /etc/passwd -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+-w /etc/ssh/ -p wa -k remote-login
+-w /etc/metalforge/ -p wa -k agent
+-w /opt/metalforge/ -p wa -k agent
+-w /etc/systemd/system/ -p wa -k services
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k kernel-modules

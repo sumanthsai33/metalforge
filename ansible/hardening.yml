@@ -1,0 +1,11 @@
+---
+# Hardens a MetalForge server. Cloud-init runs it on the server itself with ansible-pull, right
+# after the server has registered (cloud-init/node.yaml.tftpl), so every replacement comes up
+# hardened with no controller and no SSH. Only ansible.builtin modules are used: the ansible-core
+# that Amazon Linux 2023 ships has no collections installed and the server may not add any.
+- name: Harden a MetalForge server
+  hosts: localhost
+  connection: local
+  become: true
+  roles:
+    - hardening

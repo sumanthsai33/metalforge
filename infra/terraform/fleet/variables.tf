@@ -45,3 +45,15 @@ variable "api_port" {
   type        = number
   default     = 8000
 }
+
+variable "ansible_repo_url" {
+  description = "Git repository a server pulls its hardening playbook from at boot (ansible/hardening.yml)."
+  type        = string
+  default     = "https://github.com/sumanthsai33/metalforge.git"
+}
+
+variable "ansible_ref" {
+  description = "Branch, tag or commit of that repository to apply. A server runs whatever is there when it boots, so main is protected and needs a passing CI run."
+  type        = string
+  default     = "main"
+}

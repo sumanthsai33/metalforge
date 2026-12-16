@@ -37,6 +37,7 @@ game-day: ## Break the running AWS stack on purpose and time the alerts (about 4
 lint: ## Check Python and Terraform style
 	$(VENV)/ruff check .
 	$(VENV)/ruff format --check .
+	$(VENV)/ansible-lint ansible/
 	terraform fmt -check -recursive infra/terraform
 
 run: ## Run the API locally, in memory, without authentication

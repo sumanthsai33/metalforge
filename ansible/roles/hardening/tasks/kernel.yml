@@ -1,0 +1,17 @@
+---
+- name: Set kernel parameters
+  ansible.builtin.copy:
+    src: sysctl.conf
+    dest: /etc/sysctl.d/90-metalforge.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload kernel parameters
+
+- name: Refuse to load protocols and filesystems a server of this kind never uses
+  ansible.builtin.copy:
+    src: modprobe.conf
+    dest: /etc/modprobe.d/metalforge.conf
+    owner: root
+    group: root
+    mode: "0644"

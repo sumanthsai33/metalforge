@@ -1,0 +1,18 @@
+---
+# The unit itself comes from cloud-init; this drop-in only narrows what it may do.
+- name: Make room for the agent's drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/system/metalforge-register.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Confine the agent
+  ansible.builtin.copy:
+    src: agent-sandbox.conf
+    dest: /etc/systemd/system/metalforge-register.service.d/10-sandbox.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the registration agent

@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 262 tests, about 8 s
+make test            # 264 tests, about 8 s
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
@@ -92,6 +92,17 @@ alert_email = "you@example.com"
 
 `make deploy` installs Prometheus, Alertmanager, Grafana, Loki and Alloy through Argo CD. Nothing is
 published to the internet; `make ui` opens them on localhost.
+
+## Hardening
+
+Every server hardens itself after it registers: cloud-init installs `ansible-core` and runs
+`ansible-pull` against `ansible/hardening.yml` in this repository. `make lint` and `make test`
+check the role, the latter by applying it twice inside an Amazon Linux 2023 container. Open a
+session on a server through SSM Session Manager (there is no SSH):
+
+```bash
+aws ssm start-session --target <instance-id> --profile metalforge
+```
 
 ## Game day
 
