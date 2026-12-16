@@ -69,6 +69,8 @@ tests:
     input_series:
       - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
         values: 0+10x180
+      - series: probe_success{job="inventory-api-probe"}
+        values: 1x180
       - series: metalforge_server_replacement_results_total{result="in_time"}
         values: 0x120 1x60
       - series: metalforge_server_replacement_results_total{result="late"}
@@ -76,7 +78,7 @@ tests:
     promql_expr_test:
       - eval_time: 180m
         expr: count(slo:period_error_budget_remaining:ratio == 1)
-        exp_samples: [{value: 2}]
+        exp_samples: [{value: 3}]
 
   - name: an API pod is lost
     interval: 1m
@@ -121,3 +123,26 @@ tests:
       - eval_time: 12m
         expr: count(ALERTS{alertname="ServerGivenUp",alertstate="firing"})
         exp_samples: [{value: 1}]
+
+  # The game day failure: no pod is ready, the load balancer answers 503 itself, and the API's own
+  # request counter does not move. Only the probe sees it.
+  - name: every pod is unready, so the API counts nothing, and the probe pages
+    interval: 1m
+    input_series:
+      - series: http_requests_total{job="inventory-api",route="/servers",status="200"}
+        values: 0+100x120 12000x60
+      - series: probe_success{job="inventory-api-probe"}
+        values: 1x120 0x60
+    promql_expr_test:
+      - {eval_time: 119m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - eval_time: 125m
+        expr: count(ALERTS{alertname="InventoryApiUnreachable",severity="page",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
+  - name: one failed probe in a long healthy stretch is not an outage
+    interval: 1m
+    input_series:
+      - series: probe_success{job="inventory-api-probe"}
+        values: 1x300 0 1x299
+    promql_expr_test:
+      - {eval_time: 600m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}

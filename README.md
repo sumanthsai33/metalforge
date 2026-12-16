@@ -113,8 +113,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | A crashed server's record stayed in the inventory forever | After a crash: 3 records for 2 servers. Only a live machine could delete its own | The Auto Scaling group was replaced by the operator, which owns the whole lifecycle ([decision 015](docs/decisions.md#015--an-operator-owns-the-servers)) |
 | The security scanner had never scanned the CI workflow | Checkov skips a file it cannot parse, silently | zizmor added; it found 3 places where the job token stayed on disk |
 | Servers booted healthy but never registered | The OS's Python was 3.9; every test ran on 3.14 | cloud-init installs a pinned Python and `boto3` |
-| The API error alert is blind to a total outage (**open**) | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | Next: measure availability from outside the API |
-| One policy pod could block self-healing (**open**) | Its node was lost; the API ran on one pod for about 11 min | Next: 3 Kyverno admission replicas |
+| The API error alert is blind to a total outage (**open**) | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | Probe through the Service added; re-tested on AWS next |
+| One policy pod could block self-healing (**open**) | Its node was lost; the API ran on one pod for about 11 min | 3 Kyverno admission replicas; re-tested on AWS next |
 | The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
 
 ## Read the code
@@ -139,7 +139,7 @@ Nine stops, in this order, cover the whole design:
 **Infrastructure** Terraform · cloud-init · Kubernetes · Kustomize · Helm ·
 **Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
 **Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
-**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · SNS · Sloth · promtool ·
+**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · SNS · Sloth · promtool ·
 **Testing** pytest · Testcontainers · Ruff · k3s
 
 ## Quick start

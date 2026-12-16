@@ -282,7 +282,7 @@ def scenarios(p: Platform) -> list[Scenario]:
             "the database is stopped",
             lambda: void(p.rds.stop_db_instance(DBInstanceIdentifier=DATABASE)),
             lambda: p.database_status() == "available" and p.api_ready(),
-            expect=("InventoryApiErrors/page", "InventoryApiReplicaDown"),
+            expect=("InventoryApiUnreachable/page", "InventoryApiReplicaDown"),
             restore=p.start_database,
             limit=1200,
         ),

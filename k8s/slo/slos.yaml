@@ -1,4 +1,4 @@
-# The two promises this platform makes, over 30 days. Sloth turns them into rules.yaml
+# The promises this platform makes, over 30 days. Sloth turns them into rules.yaml
 # (`make slo-rules`): error ratios per window and burn-rate alerts. Edit this file, never that one.
 apiVersion: sloth.slok.dev/v1
 kind: PrometheusServiceLevel
@@ -22,6 +22,22 @@ spec:
         name: InventoryApiErrors
         annotations:
           summary: The inventory API is failing requests fast enough to break its SLO.
+        pageAlert: {labels: {severity: page}}
+        ticketAlert: {labels: {severity: ticket}}
+    # The API counts only the requests that reach it. With no pod ready the load balancer answers
+    # 503 itself, so the first promise above saw none of a total outage (game day, database stopped).
+    # A probe asks the Service every 15 s, so an outage is counted whoever is calling.
+    - name: reachability
+      objective: 99.5
+      description: Probes that the API answers (a 401 to an unsigned request is an answer).
+      sli:
+        events:
+          errorQuery: sum(count_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) or vector(0)
+          totalQuery: sum(count_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) > 0
+      alerting:
+        name: InventoryApiUnreachable
+        annotations:
+          summary: The inventory API is not answering, so its availability SLO is burning.
         pageAlert: {labels: {severity: page}}
         ticketAlert: {labels: {severity: ticket}}
 ---
