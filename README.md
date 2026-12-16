@@ -68,8 +68,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Manual change made in the cluster | reverted by Argo CD in 2.5 s |
 | Database rebooted under the API | `503` only (never `500`), serving again in about 20 s, 0 restarts |
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
-| Game day: 5 failures injected on AWS | 4 behaved as expected; the fifth showed an alert that [cannot see a total outage](docs/results.md#game-day-the-platform-broken-on-purpose) |
-| Node lost → alert | 200 s |
+| Game day on AWS, run twice | the first run found 2 weaknesses; after the fixes the database outage pages at **124 s** and a lost node alerts at 205 s ([results](docs/results.md#game-day-the-platform-broken-on-purpose)) |
+| Registration agent's systemd exposure | 9.6 UNSAFE → **1.5 OK** (Lynis hardening index 68 → 75) |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
 | CI: lint, 265 tests, scans, build, push, sign, verify | 2 min 39 s |
@@ -113,8 +113,9 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | A crashed server's record stayed in the inventory forever | After a crash: 3 records for 2 servers. Only a live machine could delete its own | The Auto Scaling group was replaced by the operator, which owns the whole lifecycle ([decision 015](docs/decisions.md#015--an-operator-owns-the-servers)) |
 | The security scanner had never scanned the CI workflow | Checkov skips a file it cannot parse, silently | zizmor added; it found 3 places where the job token stayed on disk |
 | Servers booted healthy but never registered | The OS's Python was 3.9; every test ran on 3.14 | cloud-init installs a pinned Python and `boto3` |
-| The API error alert is blind to a total outage (**open**) | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | Probe through the Service added; re-tested on AWS next |
-| One policy pod could block self-healing (**open**) | Its node was lost; the API ran on one pod for about 11 min | 3 Kyverno admission replicas; re-tested on AWS next |
+| The API error alert was blind to a total outage | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | A probe through the Service; on the rerun the outage paged at 124 s |
+| One policy pod could block self-healing | Its node was lost; the API ran on one pod for about 11 min | 3 Kyverno admission replicas (the exact case is not yet repeated) |
+| The sandboxed agent failed on the first hardened server | `ProcSubset=pid` hid `/proc/meminfo`; no container test could show it | Removed, proved on the live server, guarded by a test |
 | The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
 
 ## Read the code
@@ -177,7 +178,7 @@ docs/              architecture · decisions · deploy · results
 - [x] Servers built from a launch template and cloud-init that register themselves
 - [x] GitOps with Argo CD, and a signed supply chain enforced in the cluster
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
-- [ ] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
-- [ ] Hardened servers: an Ansible role every server applies at boot, measured before and after
+- [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
+- [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
 - [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
 - [ ] Private access only, and a 3-minute demo video
