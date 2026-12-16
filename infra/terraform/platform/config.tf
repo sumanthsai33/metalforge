@@ -38,6 +38,7 @@ resource "kubernetes_config_map_v1" "auth" {
       { for name in data.aws_iam_roles.sso_admin.names : "${local.account_id}/${name}" => "write" },
       {
         "${local.account_id}/${local.db.api_reader_role_name}" = "read"
+        "${local.account_id}/${aws_iam_role.agent.name}"       = "read" # the AI agent: can look, never change
         "${local.account_id}/${local.fleet.node_role_name}"    = "self"
         "${local.account_id}/${aws_iam_role.operator.name}"    = "write" # removes dead servers' records
       },
