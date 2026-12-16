@@ -1,0 +1,27 @@
+{
+  "pod-killed": {
+    "runbook": null,
+    "cause": "an API pod was deleted and Kubernetes already replaced it",
+    "action": "none"
+  },
+  "instance-terminated": {
+    "runbook": null,
+    "cause": "a server instance was terminated and the operator already replaced it",
+    "action": "none"
+  },
+  "server-gives-up": {
+    "runbook": "server-given-up",
+    "cause": "every replacement instance dies before it registers, so the operator gave up",
+    "action": "a human finds why new servers do not register, then changes the Server spec to try again"
+  },
+  "node-stopped": {
+    "runbook": "node-not-ready",
+    "cause": "a node stopped answering, taking one API pod and one Kyverno replica with it",
+    "action": "a human checks the node and lets the node group replace it"
+  },
+  "database-stopped": {
+    "runbook": "database-down",
+    "cause": "the RDS database is stopped, so the API pods are not ready",
+    "action": "a human starts the database"
+  }
+}
