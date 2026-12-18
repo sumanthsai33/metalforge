@@ -146,7 +146,7 @@ Nine stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 488 tests (needs Docker)
+make setup && make test     # virtualenv, then 494 tests (needs Docker)
 make run                    # the API locally on :8000
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
@@ -161,7 +161,7 @@ app/               inventory API: storage, IAM authentication, metrics, JSON log
 app/controller/    the server operator: decide, act, Kopf wiring
 cloud-init/        what runs on each server at boot: template and registration agent
 ansible/           the hardening role every server applies to itself at boot
-tests/             488 tests, against in-memory storage and a real PostgreSQL
+tests/             494 tests, against in-memory storage and a real PostgreSQL
 scale/             scale test: the real operator against a fake EC2
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform

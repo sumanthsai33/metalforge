@@ -38,3 +38,15 @@ variable "argocd_admin_user" {
   description = "Identity Center user name that may administer Argo CD. Set in terraform.tfvars (git-ignored)."
   type        = string
 }
+
+variable "agent_inference_profile" {
+  description = "Bedrock inference profile the AI agent may call. The in. profile keeps requests inside India."
+  type        = string
+  default     = "in.anthropic.claude-haiku-4-5-20251001-v1:0"
+}
+
+variable "agent_model" {
+  description = "Bedrock foundation model behind that profile. The agent may call this one model and no other."
+  type        = string
+  default     = "anthropic.claude-haiku-4-5-20251001-v1:0"
+}

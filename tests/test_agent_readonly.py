@@ -244,3 +244,20 @@ def test_agent_role_maps_to_the_read_scope_only() -> None:
     config = (ROOT / "infra/terraform/platform/config.tf").read_text()
     line = next(x for x in config.splitlines() if "aws_iam_role.agent.name" in x)
     assert '"read"' in line
+
+
+def test_agent_may_call_one_model_and_nothing_else_in_bedrock() -> None:
+    block = AGENT_TF.split('data "aws_iam_policy_document" "agent_model" {')[1].split("\n}\n")[0]
+    lists = re.findall(r"actions\s*=\s*\[([^\]]*)\]", block)
+    actions = re.findall(r'"(bedrock:[A-Za-z*]+)"', " ".join(lists))
+    resources = re.findall(r'"(arn:aws:bedrock:[^"]+)"', block)
+
+    assert set(actions) == {"bedrock:InvokeModel"}
+    assert resources and all("*" not in r.split("::")[-1] for r in resources)
+    assert "bedrock:InferenceProfileArn" in block  # the model ARN works only through the profile
+
+
+def test_agent_describe_policy_has_no_bedrock_action() -> None:
+    block = AGENT_TF.split('data "aws_iam_policy_document" "agent" {')[1].split("\n}\n")[0]
+
+    assert "bedrock" not in block

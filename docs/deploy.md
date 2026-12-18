@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 488 tests, about 8 s
+make test            # 494 tests, about 8 s
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
@@ -119,6 +119,30 @@ With the stack up, `make game-day` sends signed traffic, then deletes an API pod
 server, keeps terminating another, stops a node's kubelet and stops the database, and times which
 alerts reach Alertmanager. It asks before it starts and undoes each failure itself.
 `python -m gameday.run --only database` repeats a single failure.
+
+## The agent on the real platform
+
+With the stack up, the agent looks at it through its own read-only role, not yours. Once, add a
+profile that assumes the role (replace `<account-id>`) and a kube context for it:
+
+```ini
+# ~/.aws/config
+[profile metalforge-agent]
+role_arn = arn:aws:iam::<account-id>:role/metalforge-iam-agent
+source_profile = metalforge
+region = ap-south-1
+```
+
+```bash
+aws eks update-kubeconfig --name metalforge-eks-main --profile metalforge-agent --alias metalforge-agent
+.venv/bin/python -m agent.run --live --model bedrock          # investigate, print a proposal
+.venv/bin/python -m agent.approve --live --model bedrock --context metalforge-eks-main
+.venv/bin/python -m agent.record my-incident                  # save what it sees as an incident
+.venv/bin/python -m agent.eval --model bedrock                # accuracy over the saved incidents
+```
+
+`agent.approve` asks before it changes anything and uses your own context (the one `make up`
+created), never the agent's. It sets an annotation on the Server; the operator does the rest.
 
 ## Call the API
 
