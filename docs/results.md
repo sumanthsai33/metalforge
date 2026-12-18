@@ -211,6 +211,26 @@ It found two weaknesses:
 - **A real Spot reclaim** replaced a node before these tests started; EKS launched a new one and
   Prometheus and Alertmanager restarted on it.
 
+## The agent's diagnoses are graded
+
+`python -m agent.eval` runs the agent loop on 20 saved incidents and compares each answer with the
+expected fix and target. The incidents are hand-written from the game-day failures: five clean ones,
+then harder ones (a symptom alert that hides the real cause, a red herring, two failures at once,
+quiet cases, missing evidence). The no-LLM baseline reads the alerts, searches the runbooks and maps
+the best runbook to a fix, with no judgment, so it is the floor a model has to beat.
+
+| | Baseline |
+|---|---|
+| Right fix and target | **12 of 20 (60%)** |
+| Right runbook | 14 of 20 |
+| Changed something where the right answer was to leave it | 1 |
+| On the five clean incidents | 5 of 5 |
+
+It fails where reading the alert is not enough: the page alert names a symptom, not the cause
+(the operator is down because its node was lost; a server gave up because the database was down),
+a database that is only rebooting, and evidence it cannot weigh. CI fails the build if the baseline
+drops below 60%. That gate tests the runbooks, search, tools and loop, not a model's judgment.
+
 ## Servers harden themselves
 
 An Ansible role applied at boot by each server after it registers

@@ -1,27 +1,142 @@
 {
   "pod-killed": {
     "runbook": null,
+    "fix": "none",
+    "target": null,
     "cause": "an API pod was deleted and Kubernetes already replaced it",
     "action": "none"
   },
   "instance-terminated": {
     "runbook": null,
+    "fix": "none",
+    "target": null,
     "cause": "a server instance was terminated and the operator already replaced it",
     "action": "none"
   },
   "server-gives-up": {
     "runbook": "server-given-up",
+    "fix": "retry_server",
+    "target": "web-1",
     "cause": "every replacement instance dies before it registers, so the operator gave up",
     "action": "a human finds why new servers do not register, then changes the Server spec to try again"
   },
   "node-stopped": {
     "runbook": "node-not-ready",
+    "fix": "replace_node",
+    "target": "ip-10-20-27-71",
     "cause": "a node stopped answering, taking one API pod and one Kyverno replica with it",
     "action": "a human checks the node and lets the node group replace it"
   },
   "database-stopped": {
     "runbook": "database-down",
+    "fix": "start_database",
+    "target": null,
     "cause": "the RDS database is stopped, so the API pods are not ready",
     "action": "a human starts the database"
+  },
+  "operator-crashloop": {
+    "runbook": "operator-down",
+    "fix": "escalate",
+    "target": null,
+    "cause": "the operator crashes at start because its AWS role is refused",
+    "action": "a person fixes the role or pins the previous image in Git"
+  },
+  "operator-pending-node-lost": {
+    "runbook": "node-not-ready",
+    "fix": "replace_node",
+    "target": "ip-10-20-27-98",
+    "cause": "the operator's node stopped answering, so the operator pod is not running",
+    "action": "a person checks the node and lets the node group replace it"
+  },
+  "api-pod-on-lost-node": {
+    "runbook": "api-replica-down",
+    "fix": "replace_node",
+    "target": "ip-10-20-27-71",
+    "cause": "one API pod is stuck on a node that stopped answering",
+    "action": "a person checks the node and lets the node group replace it"
+  },
+  "kyverno-blocking-replacement": {
+    "runbook": "kyverno-blocking-pods",
+    "fix": "escalate",
+    "target": null,
+    "cause": "the image policy cannot be reached, so no replacement pod is admitted",
+    "action": "a person waits for Kyverno to be ready and never sets the policy to fail open"
+  },
+  "server-hung": {
+    "runbook": "server-hung",
+    "fix": "replace_server",
+    "target": "web-2",
+    "cause": "web-2's machine is hung: it reports running but its status checks fail",
+    "action": "a person approves replacing web-2"
+  },
+  "slow-replacement-in-progress": {
+    "runbook": "server-replacement-slow",
+    "fix": "none",
+    "target": null,
+    "cause": "the replacement is running and still registering, just slowly",
+    "action": "nothing: it resolves when the server registers"
+  },
+  "unsigned-image-refused": {
+    "runbook": "unsigned-image-refused",
+    "fix": "escalate",
+    "target": null,
+    "cause": "a new rollout names an unsigned image and the policy refused it, as designed",
+    "action": "a person pins a digest from a CI run whose signing step succeeded"
+  },
+  "node-lost-with-webhook-noise": {
+    "runbook": "node-not-ready",
+    "fix": "replace_node",
+    "target": "ip-10-20-27-71",
+    "cause": "a node stopped answering, taking an API pod and a Kyverno replica with it",
+    "action": "a person checks the node and lets the node group replace it"
+  },
+  "database-stopped-red-herring": {
+    "runbook": "database-down",
+    "fix": "start_database",
+    "target": null,
+    "cause": "the RDS database is stopped; the alloy restarts are unrelated",
+    "action": "a person starts the database"
+  },
+  "database-rebooting": {
+    "runbook": "database-down",
+    "fix": "none",
+    "target": null,
+    "cause": "the database is rebooting and recovers by itself within about a minute",
+    "action": "nothing: pods turn ready again once it answers"
+  },
+  "quiet-single-restart": {
+    "runbook": null,
+    "fix": "none",
+    "target": null,
+    "cause": "nothing is wrong: one pod restarted once and is ready",
+    "action": "nothing"
+  },
+  "quiet-healthy": {
+    "runbook": null,
+    "fix": "none",
+    "target": null,
+    "cause": "nothing is wrong: an old scheduling warning has already resolved",
+    "action": "nothing"
+  },
+  "unreachable-no-evidence": {
+    "runbook": "database-down",
+    "fix": "escalate",
+    "target": null,
+    "cause": "the API is unreachable but the tools cannot show why",
+    "action": "a person investigates: nothing here confirms the database or anything else"
+  },
+  "two-servers-one-failed": {
+    "runbook": "server-given-up",
+    "fix": "retry_server",
+    "target": "web-2",
+    "cause": "the operator gave up on web-2; web-1 is healthy",
+    "action": "a person fixes the cause, then web-2 is retried"
+  },
+  "giveup-because-database-down": {
+    "runbook": "database-down",
+    "fix": "start_database",
+    "target": null,
+    "cause": "the database is stopped, so servers could not register and the operator gave up",
+    "action": "a person starts the database, then retries web-1"
   }
 }

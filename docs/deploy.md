@@ -7,10 +7,19 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 392 tests, about 8 s
+make test            # 488 tests, about 8 s
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
+```
+
+The AI agent runs locally on saved incidents, with no AWS needed (`--model bedrock` uses Claude
+on Bedrock and needs model access):
+
+```bash
+.venv/bin/python -m agent.eval                              # accuracy over 20 incidents
+.venv/bin/python -m agent.run --incident database-stopped   # the agent's proposal
+.venv/bin/python -m agent.approve --incident server-gives-up   # a rehearsal of approving a fix
 ```
 
 Run the API with in-memory storage. It refuses to start without auth settings, so local runs opt

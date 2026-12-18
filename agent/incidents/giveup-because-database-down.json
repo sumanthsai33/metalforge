@@ -1,0 +1,106 @@
+{
+  "alerts": [
+    {
+      "alert": "ServerGivenUp",
+      "severity": "page",
+      "since": "2026-12-17T19:20:10Z",
+      "summary": "The operator gave up on a server."
+    },
+    {
+      "alert": "InventoryApiUnreachable",
+      "severity": "page",
+      "since": "2026-12-17T19:18:40Z",
+      "summary": "The inventory API is not answering, so its availability SLO is burning."
+    },
+    {
+      "alert": "InventoryApiReplicaDown",
+      "severity": "ticket",
+      "since": "2026-12-17T19:18:20Z",
+      "summary": "The inventory API has fewer than 2 ready pods."
+    }
+  ],
+  "server_resources": [
+    {
+      "name": "web-1",
+      "phase": "Failed",
+      "instanceId": "i-0b1c2d3e4f5a60009",
+      "launches": 3,
+      "replacedAt": null,
+      "replacementLate": true,
+      "replacingSince": "2026-12-17T19:05:00Z"
+    }
+  ],
+  "pods": {
+    "inventory": [
+      {
+        "name": "inventory-api-7c9d5b6f4-hx2kq",
+        "phase": "Running",
+        "ready": "0/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-54"
+      },
+      {
+        "name": "inventory-api-7c9d5b6f4-m8v4t",
+        "phase": "Running",
+        "ready": "0/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-71"
+      }
+    ],
+    "fleet": [
+      {
+        "name": "server-operator-5d8f7c6b9-r2n7c",
+        "phase": "Running",
+        "ready": "1/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-98"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "name": "ip-10-20-27-54",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-71",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-98",
+      "ready": "True"
+    }
+  ],
+  "events": {
+    "fleet": [
+      {
+        "type": "Warning",
+        "reason": "Failed",
+        "object": "Server/web-1",
+        "message": "gave up: new instances never registered, the inventory API cannot be reached"
+      }
+    ]
+  },
+  "logs": {
+    "inventory/inventory-api": "{\"level\": \"error\", \"msg\": \"database unreachable\", \"error\": \"connection timed out\"}"
+  },
+  "queries": {
+    "probe_success": [
+      {
+        "metric": {
+          "instance": "inventory-api"
+        },
+        "value": [
+          1765900000,
+          "0"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "status": "stopped",
+    "recent_events": [
+      "2026-12-17 19:00:40+00:00: DB instance stopped"
+    ]
+  }
+}

@@ -27,9 +27,9 @@ def real_alerts() -> set[str]:
     return names
 
 
-def test_there_is_one_answer_per_incident_and_five_incidents() -> None:
+def test_there_is_one_answer_per_incident_and_twenty_incidents() -> None:
     assert {p.stem for p in FILES} == set(ANSWERS)
-    assert len(FILES) == 5
+    assert len(FILES) == 20
 
 
 @pytest.mark.parametrize("file", FILES, ids=lambda p: p.stem)
@@ -59,13 +59,16 @@ def test_the_answer_matches_the_incident(name: str) -> None:
     alerts = {a["alert"] for a in RecordedSource.from_file(INCIDENTS / f"{name}.json").alerts()}
     if answer["runbook"] is None:
         assert not alerts, "an incident with alerts needs a runbook"
-        assert answer["action"] == "none"
-    else:
-        assert answer["runbook"] in RUNBOOKS
+        assert answer["fix"] == "none"
+    elif RUNBOOKS[answer["runbook"]].alerts:
         assert alerts & set(RUNBOOKS[answer["runbook"]].alerts)
+    else:
+        assert not alerts, "a runbook with no alert is for an incident with none"
 
 
-@pytest.mark.parametrize("name", sorted(n for n, a in ANSWERS.items() if a["runbook"]))
+@pytest.mark.parametrize(
+    "name", sorted(n for n, a in ANSWERS.items() if a["runbook"] and RUNBOOKS[a["runbook"]].alerts)
+)
 def test_the_right_runbook_is_in_the_top_three_for_one_of_the_alerts(name: str) -> None:
     # One search per alert, as the agent does: two alert texts joined drown each other (the node
     # alert is lost under the replica alert), so a joined query is not what the agent will send.
