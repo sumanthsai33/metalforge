@@ -14,6 +14,7 @@ from app.controller.reconcile import (
     GiveUp,
     Launch,
     Observed,
+    Reset,
     Retire,
     Status,
     Wait,
@@ -42,8 +43,9 @@ def run_once(
     inventory: Inventory,
     now: datetime,
     deleting: bool = False,
+    approved: str | None = None,
 ) -> Result:
-    return _score(_step(uid, name, spec, status, cloud, inventory, now, deleting), now)
+    return _score(_step(uid, name, spec, status, cloud, inventory, now, deleting, approved), now)
 
 
 def _score(result: Result, now: datetime) -> Result:
@@ -75,11 +77,12 @@ def _step(
     inventory: Inventory,
     now: datetime,
     deleting: bool,
+    approved: str | None,
 ) -> Result:
     found: Found | None = cloud.find(uid, status.instance_id)
     instance_id = status.instance_id or (found.instance.id if found else None)
     recorded = inventory.recorded(instance_id) if instance_id else False
-    seen = Observed(now, found.instance if found else None, recorded, deleting)
+    seen = Observed(now, found.instance if found else None, recorded, deleting, approved)
     if recorded and instance_id == status.instance_id:
         status = replace(status, registered=True)
 
@@ -111,6 +114,8 @@ def _step(
             return Result(status, action, "Replacing")
         case GiveUp(reason):
             return Result(replace(status, failed=reason), action, "Failed")
+        case Reset():
+            return Result(replace(status, failed=None, replaced_at=()), action, "Provisioning")
         case Cleanup(old):
             cloud.terminate(old)
             inventory.delete(old)
