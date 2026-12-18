@@ -6,7 +6,8 @@
 An answer is correct when its fix and its target match the expected ones. The runbook is graded
 separately. `--floor` makes the command exit 1 below that accuracy; CI runs the baseline against
 the floor in agent/eval_floor.json. That gate tests everything around the model (runbooks, search,
-tools, loop, proposal rules), not the model's judgment: the Bedrock score is a recorded result.
+tools, loop, proposal rules), not the model's judgment: the Bedrock score is a recorded result
+(decision 019).
 """
 
 import argparse

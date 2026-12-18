@@ -20,7 +20,8 @@ MAX_REPLACEMENTS = 3  # within the window; a broken template must not launch mac
 
 _GONE = ("shutting-down", "terminated", "stopping", "stopped")
 
-# A person approves a fix the AI agent proposed by setting this annotation on the Server. Only
+# A person approves a fix the AI agent proposed by setting this annotation on the Server (decision
+# 018). Only
 # these two values mean anything; the operator acts on one, then removes the annotation.
 APPROVAL_ANNOTATION = "metalforge.dev/approved-fix"
 APPROVALS = ("retry", "replace")
