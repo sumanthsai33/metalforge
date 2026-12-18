@@ -52,6 +52,34 @@ resource "aws_iam_role_policy" "agent" {
   policy = data.aws_iam_policy_document.agent.json
 }
 
+# Calling the model: one inference profile and the one model behind it. A cross-region profile
+# needs both ARNs, and the condition stops the model ARN being used outside that profile.
+data "aws_iam_policy_document" "agent_model" {
+  statement {
+    sid       = "InvokeTheProfile"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${var.agent_inference_profile}"]
+  }
+
+  statement {
+    sid       = "InvokeTheModelBehindIt"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:*::foundation-model/${var.agent_model}"]
+
+    condition {
+      test     = "StringLike"
+      variable = "bedrock:InferenceProfileArn"
+      values   = ["arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/${var.agent_inference_profile}"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "agent_model" {
+  name   = "${var.project}-iam-agent-model"
+  role   = aws_iam_role.agent.id
+  policy = data.aws_iam_policy_document.agent_model.json
+}
+
 # Kubernetes access. AmazonEKSViewPolicy lets it read most objects, but not secrets and not the
 # service proxy, so the two extra rules below are what let it ask Prometheus and Alertmanager.
 resource "aws_eks_access_entry" "agent" {
