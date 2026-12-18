@@ -20,6 +20,12 @@ MAX_REPLACEMENTS = 3  # within the window; a broken template must not launch mac
 
 _GONE = ("shutting-down", "terminated", "stopping", "stopped")
 
+# A person approves a fix the AI agent proposed by setting this annotation on the Server. Only
+# these two values mean anything; the operator acts on one, then removes the annotation.
+APPROVAL_ANNOTATION = "metalforge.dev/approved-fix"
+APPROVALS = ("retry", "replace")
+APPROVED = "approved by a person"
+
 
 @dataclass(frozen=True)
 class Instance:
@@ -52,6 +58,7 @@ class Observed:
     instance: Instance | None  # found by its ID, or by the Server's tag if the ID was never saved
     recorded: bool | None  # is there an inventory record? None: the API could not say
     deleting: bool = False  # the Server resource is being deleted
+    approved: str | None = None  # the value of the approval annotation, if one is set
 
 
 # The actions. The executor carries one out and updates the status.
@@ -81,6 +88,13 @@ class GiveUp:
 
 
 @dataclass(frozen=True)
+class Reset:
+    """A person approved a retry: forget the failure, so the next pass launches again."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
 class Cleanup:
     """The Server is being deleted: terminate its instance and delete its record."""
 
@@ -97,12 +111,16 @@ class Wait:
     phase: str  # shown to the user: Provisioning, Ready, Unhealthy, Unregistered or Failed
 
 
-Action = Launch | Adopt | Retire | GiveUp | Cleanup | Finished | Wait
+Action = Launch | Adopt | Retire | GiveUp | Reset | Cleanup | Finished | Wait
 
 
 def decide(uid: str, status: Status, seen: Observed) -> Action:
     if seen.deleting:
         return _delete(status, seen)
+    if seen.approved:
+        chosen = _approved(status, seen)
+        if chosen is not None:
+            return chosen
     if status.failed:
         return Wait("Failed")
     if status.instance_id is None:
@@ -133,6 +151,16 @@ def decide(uid: str, status: Status, seen: Observed) -> Action:
     if status.launched_at and seen.now - status.launched_at >= REGISTER_TIMEOUT:
         return _replace(status, seen.now, instance.id, "it never registered in the inventory")
     return Wait("Provisioning")
+
+
+def _approved(status: Status, seen: Observed) -> Action | None:
+    """An approval counts only when it fits the Server's state; anything else is ignored."""
+    if seen.approved == "retry" and status.failed:
+        return Reset(APPROVED)
+    if seen.approved == "replace" and status.instance_id and not status.failed:
+        # Through the same limit as any replacement: a person cannot make it launch all night.
+        return _replace(status, seen.now, status.instance_id, APPROVED)
+    return None
 
 
 def _replace(status: Status, now: datetime, instance_id: str, reason: str) -> Action:

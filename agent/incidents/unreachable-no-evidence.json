@@ -1,0 +1,10 @@
+{
+  "alerts": [
+    {
+      "alert": "InventoryApiUnreachable",
+      "severity": "page",
+      "since": "2026-12-17T17:10:00Z",
+      "summary": "The inventory API is not answering, so its availability SLO is burning."
+    }
+  ]
+}

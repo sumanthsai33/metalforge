@@ -18,7 +18,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.controller.cloud import Cloud
 from app.controller.execute import from_resource, run_once, to_resource
 from app.controller.inventory import Inventory
-from app.controller.reconcile import Finished, GiveUp, Launch, Retire
+from app.controller.reconcile import (
+    APPROVAL_ANNOTATION,
+    APPROVALS,
+    APPROVED,
+    Finished,
+    GiveUp,
+    Launch,
+    Reset,
+    Retire,
+)
 
 RESOURCE = ("metalforge.dev", "v1alpha1", "servers")
 INTERVAL = 15.0  # seconds between looks at each Server
@@ -27,6 +36,9 @@ METRICS_PORT = 9000
 LAUNCHES = Counter("metalforge_server_launches", "Instances launched")
 REPLACEMENTS = Counter("metalforge_server_replacements", "Instances replaced")
 GIVEN_UP = Counter("metalforge_server_given_up", "Servers marked Failed")
+APPROVED_FIXES = Counter(
+    "metalforge_approved_fixes", "Fixes a person approved, by fix and result", ["fix", "result"]
+)
 # The replacement SLI. Both series exist from the start, so the first "late" shows as an increase.
 OUTCOMES = Counter(
     "metalforge_server_replacement_results", "Replacements judged against the target", ["result"]
@@ -77,13 +89,22 @@ def tick(
     spec: dict[str, Any],
     status: dict[str, Any],
     body: dict[str, Any],
+    annotations: dict[str, str],
     patch: Any,
     logger: Any,
     **_: Any,
 ) -> None:
     cloud, inventory = clients()
+    approved = annotations.get(APPROVAL_ANNOTATION)
     result = run_once(
-        uid, name, dict(spec), from_resource(dict(status)), cloud, inventory, datetime.now(UTC)
+        uid,
+        name,
+        dict(spec),
+        from_resource(dict(status)),
+        cloud,
+        inventory,
+        datetime.now(UTC),
+        approved=approved,
     )
     match result.action:
         case Launch():
@@ -95,14 +116,35 @@ def tick(
         case GiveUp(reason):
             GIVEN_UP.inc()
             kopf.warn(body, reason="Failed", message=reason)
+        case Reset(reason):
+            kopf.info(body, reason="Retrying", message=reason)
         case _:
             logger.debug("%s", result.action)
+    if approved is not None:
+        consume_approval(approved, result.action, body, patch, logger)
     if result.outcome:
         OUTCOMES.labels(result.outcome).inc()
     if result.seconds is not None:
         REPLACEMENT_SECONDS.observe(result.seconds)
     patch.status.update(to_resource(result.status))
     patch.status["phase"] = result.phase
+
+
+def consume_approval(
+    approved: str, action: Any, body: dict[str, Any], patch: Any, logger: Any
+) -> None:
+    """One approval is one action: record what happened, then remove the annotation."""
+    done = isinstance(action, Reset) or (isinstance(action, Retire) and action.reason == APPROVED)
+    known = approved in APPROVALS
+    verdict = "applied" if done else "ignored"
+    APPROVED_FIXES.labels(approved if known else "unknown", verdict).inc()
+    if done:
+        kopf.info(body, reason="ApprovedFix", message=f"a person approved: {approved}")
+    else:
+        why = "it does not fit the server's state" if known else "it is not a known fix"
+        kopf.warn(body, reason="ApprovalIgnored", message=f"approval {approved!r} ignored: {why}")
+    logger.info("approval %s: %s", verdict, approved)
+    patch.metadata.annotations[APPROVAL_ANNOTATION] = None
 
 
 @kopf.on.delete(*RESOURCE)

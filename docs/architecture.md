@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 355 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 488 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -154,6 +154,9 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |
 | GitHub or the package mirror is unreachable when a server boots | The server registers and works, but stays unhardened; the failure is in the cloud-init log | Replace the server, or run the playbook again |
 | The hardening playbook fails or the sandboxed agent cannot restart | The server stays registered; the playbook's last step restarts the agent, so a broken sandbox shows as a failed unit | Fix the role; new servers pick it up at boot |
+| The AI agent proposes a wrong fix | A person reads the cause, evidence and fix and must answer `y`. The fix is one of six named options, never a command, and the agent's own credentials cannot change anything | Answer no; the runbook is the reference |
+| An approval no longer fits the server (it healed meanwhile) | The operator ignores it, records an `ApprovalIgnored` event and removes the annotation, so a stale approval cannot fire later | None needed |
+| Bedrock is unreachable or throttled | The investigation stops with an error and nothing changes; the alerts and emails are unaffected | Retry, or run it with the no-LLM baseline |
 | An instance dies or fails its status checks | The operator removes the record and launches a replacement | Automatic |
 | Replacements keep failing | After 3 in 30 min the server is marked `Failed` and left alone | Fix the cause, then change the `Server`'s spec |
 | More servers than one operator can check in 15 s (about 400) | Checks and replacements slow down; nothing fails ([results](results.md#how-many-servers-one-operator-can-look-after)) | More threads, or one shared fleet listing |

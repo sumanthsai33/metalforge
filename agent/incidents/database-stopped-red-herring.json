@@ -1,0 +1,113 @@
+{
+  "alerts": [
+    {
+      "alert": "InventoryApiErrors",
+      "severity": "ticket",
+      "since": "2026-12-17T15:02:30Z",
+      "summary": "The inventory API is failing requests fast enough to break its SLO."
+    },
+    {
+      "alert": "InventoryApiUnreachable",
+      "severity": "page",
+      "since": "2026-12-17T15:03:40Z",
+      "summary": "The inventory API is not answering, so its availability SLO is burning."
+    },
+    {
+      "alert": "InventoryApiReplicaDown",
+      "severity": "ticket",
+      "since": "2026-12-17T15:03:20Z",
+      "summary": "The inventory API has fewer than 2 ready pods."
+    }
+  ],
+  "pods": {
+    "inventory": [
+      {
+        "name": "inventory-api-7c9d5b6f4-hx2kq",
+        "phase": "Running",
+        "ready": "0/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-54"
+      },
+      {
+        "name": "inventory-api-7c9d5b6f4-m8v4t",
+        "phase": "Running",
+        "ready": "0/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-71"
+      }
+    ],
+    "monitoring": [
+      {
+        "name": "alloy-x7k2p",
+        "phase": "Running",
+        "ready": "1/1",
+        "restarts": 4,
+        "node": "ip-10-20-27-54"
+      },
+      {
+        "name": "monitoring-prometheus-0",
+        "phase": "Running",
+        "ready": "2/2",
+        "restarts": 0,
+        "node": "ip-10-20-27-98"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "name": "ip-10-20-27-54",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-71",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-98",
+      "ready": "True"
+    }
+  ],
+  "events": {
+    "inventory": [
+      {
+        "type": "Warning",
+        "reason": "Unhealthy",
+        "object": "Pod/inventory-api-7c9d5b6f4-hx2kq",
+        "message": "Readiness probe failed: HTTP probe failed with statuscode: 503"
+      }
+    ]
+  },
+  "logs": {
+    "inventory/inventory-api": "{\"level\": \"error\", \"msg\": \"database unreachable\", \"error\": \"connection timed out\"}"
+  },
+  "queries": {
+    "probe_success": [
+      {
+        "metric": {
+          "instance": "inventory-api"
+        },
+        "value": [
+          1765900000,
+          "0"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "status": "stopped",
+    "recent_events": [
+      "2026-12-17 15:01:05+00:00: DB instance stopped"
+    ]
+  },
+  "server_resources": [
+    {
+      "name": "web-1",
+      "phase": "Ready",
+      "instanceId": "i-0b1c2d3e4f5a60001",
+      "launches": 1,
+      "replacedAt": null,
+      "replacementLate": false,
+      "replacingSince": null
+    }
+  ]
+}

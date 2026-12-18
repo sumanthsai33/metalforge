@@ -1,0 +1,91 @@
+{
+  "alerts": [],
+  "pods": {
+    "inventory": [
+      {
+        "name": "inventory-api-7c9d5b6f4-hx2kq",
+        "phase": "Running",
+        "ready": "1/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-54"
+      },
+      {
+        "name": "inventory-api-7c9d5b6f4-m8v4t",
+        "phase": "Running",
+        "ready": "1/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-71"
+      }
+    ],
+    "fleet": [
+      {
+        "name": "server-operator-5d8f7c6b9-r2n7c",
+        "phase": "Running",
+        "ready": "1/1",
+        "restarts": 0,
+        "node": "ip-10-20-27-98"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "name": "ip-10-20-27-54",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-71",
+      "ready": "True"
+    },
+    {
+      "name": "ip-10-20-27-98",
+      "ready": "True"
+    }
+  ],
+  "events": {
+    "inventory": [
+      {
+        "type": "Warning",
+        "reason": "FailedScheduling",
+        "object": "Pod/inventory-api-7c9d5b6f4-hx2kq",
+        "message": "0/3 nodes are available: 1 Insufficient cpu (resolved, pod now running)"
+      }
+    ]
+  },
+  "server_resources": [
+    {
+      "name": "web-1",
+      "phase": "Ready",
+      "instanceId": "i-0b1c2d3e4f5a60001",
+      "launches": 1,
+      "replacedAt": null,
+      "replacementLate": false,
+      "replacingSince": null
+    },
+    {
+      "name": "web-2",
+      "phase": "Ready",
+      "instanceId": "i-0b1c2d3e4f5a60002",
+      "launches": 1,
+      "replacedAt": null,
+      "replacementLate": false,
+      "replacingSince": null
+    }
+  ],
+  "database": {
+    "status": "available",
+    "recent_events": []
+  },
+  "queries": {
+    "probe_success": [
+      {
+        "metric": {
+          "instance": "inventory-api"
+        },
+        "value": [
+          1765900000,
+          "1"
+        ]
+      }
+    ]
+  }
+}

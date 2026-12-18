@@ -57,11 +57,13 @@ class World:
     def __init__(self) -> None:
         self.cloud, self.inventory, self.status = FakeCloud(), FakeInventory(), Status()
 
-    def look(self, minutes: float = 0, deleting: bool = False) -> Result:
+    def look(
+        self, minutes: float = 0, deleting: bool = False, approved: str | None = None
+    ) -> Result:
         now = T0 + timedelta(minutes=minutes)
         self.cloud.now = now
         result = run_once(
-            "uid-1", "web-1", {}, self.status, self.cloud, self.inventory, now, deleting
+            "uid-1", "web-1", {}, self.status, self.cloud, self.inventory, now, deleting, approved
         )
         # Through the stored form every time, as it would be on the resource.
         self.status = from_resource(to_resource(result.status))
@@ -184,3 +186,43 @@ def test_a_first_launch_is_not_a_replacement() -> None:
     world.ready()
     result = world.look(1)
     assert (result.outcome, result.seconds) == (None, None)
+
+
+# --- approved fixes -----------------------------------------------------------------------------
+
+
+def test_an_approved_replace_terminates_a_healthy_server_and_the_loop_launches_another(
+    world: World,
+) -> None:
+    first = world.ready()
+
+    assert world.look(2, approved="replace").phase == "Replacing"
+    assert world.cloud.instances[first][1] == "terminated"
+    assert first not in world.inventory.records
+    assert world.look(2.25).phase == "Provisioning"
+    assert world.status.instance_id != first
+
+
+def test_an_approved_retry_makes_a_server_the_operator_gave_up_on_launch_again(
+    world: World,
+) -> None:
+    for step in range(60):
+        world.look(step)
+    assert world.status.failed
+    launched = len(world.cloud.tokens)
+
+    assert world.look(61, approved="retry").phase == "Provisioning"
+    assert world.status.failed is None
+    assert world.status.replaced_at == ()
+    # The broken instance kept for inspection goes first, then one new machine is launched.
+    assert world.look(62).phase == "Replacing"
+    assert world.look(62.25).phase == "Provisioning"
+    assert len(world.cloud.tokens) == launched + 1  # one new machine, because a person said so
+
+
+def test_an_approval_that_does_not_fit_leaves_a_healthy_server_alone(world: World) -> None:
+    first = world.ready()
+
+    assert world.look(2, approved="retry").phase == "Ready"
+    assert world.look(3, approved="shutdown").phase == "Ready"
+    assert world.cloud.running() == [first]

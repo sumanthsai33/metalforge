@@ -57,7 +57,7 @@ def last_result(model: Scripted) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_FIX))
-def test_the_baseline_reaches_the_expected_answer_on_every_incident(name: str) -> None:
+def test_the_baseline_reaches_the_expected_answer_on_the_five_clean_incidents(name: str) -> None:
     result = investigate(BaselineModel(), box(name))
     assert result.proposal.runbook == ANSWERS[name]["runbook"]
     assert (result.proposal.fix, result.proposal.target) == EXPECTED_FIX[name]

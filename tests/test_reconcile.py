@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.controller.reconcile import (
+    APPROVED,
     Adopt,
     Cleanup,
     Finished,
@@ -13,6 +14,7 @@ from app.controller.reconcile import (
     Instance,
     Launch,
     Observed,
+    Reset,
     Retire,
     Status,
     Wait,
@@ -157,3 +159,45 @@ def test_a_failed_server_can_still_be_deleted() -> None:
 
 def test_deleting_a_server_that_never_launched_is_immediate() -> None:
     assert decide("u", Status(), deleting(None, False)) == Finished()
+
+
+# --- a person approved a fix the agent proposed --------------------------------------------------
+
+
+def approving(value: str | None, instance: Instance | None = RUNNING) -> Observed:
+    return Observed(now=NOW, instance=instance, recorded=True, approved=value)
+
+
+def test_an_approved_retry_resets_a_server_the_operator_gave_up_on() -> None:
+    failed = healthy(instance_id=None, failed="replaced 3 times")
+
+    assert decide("u", failed, approving("retry", None)) == Reset(APPROVED)
+
+
+def test_an_approved_replace_retires_a_running_server_through_the_usual_path() -> None:
+    assert decide("u", healthy(), approving("replace")) == Retire(ID, APPROVED)
+
+
+def test_an_approved_replace_still_respects_the_limit_of_three_replacements() -> None:
+    busy = healthy(replaced_at=(ago(minutes=5), ago(minutes=10), ago(minutes=20)))
+
+    assert isinstance(decide("u", busy, approving("replace")), GiveUp)
+
+
+@pytest.mark.parametrize(
+    ("status", "value"),
+    [
+        (healthy(), "retry"),  # retry fits only a Failed server
+        (healthy(instance_id=None, failed="x"), "replace"),  # nothing to replace
+        (healthy(), "delete"),  # not a known fix
+        (healthy(), ""),
+    ],
+)
+def test_an_approval_that_does_not_fit_changes_nothing(status: Status, value: str) -> None:
+    assert decide("u", status, approving(value, None)) == decide("u", status, approving(None, None))
+
+
+def test_an_approval_never_beats_a_delete_in_progress() -> None:
+    gone = Observed(now=NOW, instance=None, recorded=False, deleting=True, approved="replace")
+
+    assert decide("u", healthy(), gone) == Finished()
