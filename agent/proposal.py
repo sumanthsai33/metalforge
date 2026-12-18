@@ -1,7 +1,7 @@
 """What the agent hands to a human: a diagnosis and one fix from a short fixed menu.
 
 The agent cannot write a command. It can only pick one of these names, and a person decides
-whether anything happens.
+whether anything happens (decisions 017 and 018).
 """
 
 import json

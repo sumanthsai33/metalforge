@@ -21,6 +21,9 @@ costs. Code comments refer to these by number.
 | [014](#014--terraform-owns-the-per-environment-settings-argo-cd-the-rest) | Terraform owns per-environment settings, Argo CD the rest | Committing the values to Git |
 | [015](#015--an-operator-owns-the-servers) | A Kubernetes operator launches and replaces servers | An Auto Scaling group |
 | [016](#016--servers-harden-themselves-at-boot) | Each server runs `ansible-pull` at boot | Pushing playbooks from a controller over SSM |
+| [017](#017--the-agent-can-look-and-can-only-propose-from-a-menu) | The AI agent can only look, and proposes one of six named fixes | A shell or kubectl behind a prompt that says "ask first" |
+| [018](#018--a-person-approves-and-the-operator-acts-through-one-annotation) | A person approves; the operator acts through one annotation | An approval queue in the API, or the agent acting after a yes |
+| [019](#019--the-agent-is-graded-on-saved-incidents-and-ci-gates-on-a-baseline) | Saved incidents graded in CI against a no-LLM baseline | Calling a model on every pull request |
 
 ---
 
@@ -251,3 +254,51 @@ the settings into a custom image (a pipeline to build and rotate images for twen
 **Cost:** a server trusts whatever is on `main` when it boots, so `main` needs a passing CI run before
 a merge, and `ansible_ref` can pin a commit. If GitHub or the package mirror is down at boot, the
 server registers but stays unhardened. The first minutes after boot are unhardened too.
+
+## 017 · The agent can look, and can only propose from a menu
+
+**Problem:** an agent that diagnoses faults is only useful if nobody has to trust it with the power
+to change things, and a prompt that says "do not" is not a control.
+**Chosen:** four barriers, each tested on its own.
+- Its own IAM role holds describe calls only, and the inventory API maps it to the `read` scope.
+- In Kubernetes it gets the built-in view policy plus two narrow rules (GET on Prometheus and
+  Alertmanager, read on `servers`).
+- It has 12 tools, all marked read-only; kubectl inside them is limited to `get` and `logs`. A test
+  fails if a tool is added that is not on the allowlist or not read-only.
+- Its output is one of six named fixes with an optional target, never a command.
+
+**Over:** giving it kubectl or a shell and relying on a prompt to ask first, and having it propose a
+free-form command for a person to paste (one wrong paste runs whatever the model wrote).
+**Cost:** it cannot propose anything outside the menu; for a fault the menu does not cover it must
+answer `escalate`. Each new fix is code and a test, not a prompt change.
+
+## 018 · A person approves, and the operator acts through one annotation
+
+**Problem:** a proposed fix should happen only after a person says yes, and by something that already
+has the right limits, not by the agent.
+**Chosen:** `python -m agent.approve` shows the diagnosis and, on `y`, sets
+`metalforge.dev/approved-fix` on the Server using the person's own credentials. The operator reads it
+in the same loop and decision function as everything else, acts on `retry` or `replace` only when it
+fits the server's state, applies its usual limit of three replacements in 30 minutes, and removes the
+annotation after one use. The agent's role cannot patch a Server, so only a person can set it.
+
+**Over:** an approval queue in the inventory API polled by the operator (a new store, a new API
+surface and a new thing to authenticate), and the agent executing after a yes (it would need
+credentials that change things, which is what decision 017 avoids).
+**Cost:** only two fixes go through the operator. Starting the database and replacing a node are
+printed as instructions for a person to run. The annotation does not record who approved; that is in
+the cluster's audit log. An approval that does not fit is ignored, recorded as an event, and removed.
+
+## 019 · The agent is graded on saved incidents, and CI gates on a baseline
+
+**Problem:** a claim that the agent works needs a number, but a model call in CI costs money on every
+run, gives different answers each time, and needs cloud credentials in the pipeline.
+**Chosen:** 20 hand-written incidents, each with the expected fix and target. A baseline with fixed
+rules and no model runs in CI against a committed floor (60%); the build fails below it. Real Claude on
+Bedrock is run by hand with the same command, and its score is recorded in the results.
+
+**Over:** calling Bedrock on every pull request (a role and a cost in CI, and a build that fails at
+random when the model varies), and having no eval at all, which would leave "AI agent" unmeasured.
+**Cost:** the CI gate tests the system around the model (runbooks, search, tools, loop, proposal
+rules), not the model's judgment. The incidents and the baseline are written by the same person, so a
+score is a floor on this set, not a benchmark. The floor is raised by hand when the baseline improves.
