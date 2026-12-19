@@ -6,7 +6,7 @@ Measured on the real stack in AWS `ap-south-1`, December 2026.
 
 | Measure | Result |
 |---|---|
-| CI pipeline, push to `main` | 2 min 39 s: lint and 200 tests, image build, Trivy, Checkov, zizmor, push, sign, verify |
+| CI pipeline, push to `main` | 3 min 52 s: lint and 494 tests, image build, Trivy, Checkov, zizmor, push, sign, verify |
 | Cost of the signed supply chain | about 68 s: SBOM 15 s, signing 11 s, provenance 5 s, verification 34 s, installing cosign 3 s |
 | Fixable HIGH and CRITICAL vulnerabilities in the image | 12 before hardening, **0** after |
 | Checkov over Terraform, Kubernetes, Kustomize output, Dockerfile | 0 failed; each accepted exception carries its reason in the code |

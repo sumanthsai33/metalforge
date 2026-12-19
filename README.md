@@ -92,7 +92,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Registration agent's systemd exposure | 9.6 UNSAFE → **1.5 OK** (Lynis hardening index 68 → 75) |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 265 tests, scans, build, push, sign, verify | 2 min 39 s |
+| CI: lint, 494 tests, scans, build, push, sign, verify | 3 min 52 s |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
