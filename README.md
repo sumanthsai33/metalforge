@@ -30,6 +30,21 @@ $ kubectl -n fleet get server web-1 --watch
 
 The dead server's inventory record is gone, the new one is in, and the other server was untouched.
 
+## See it diagnose
+
+When something breaks that the operator cannot fix by itself, a read-only agent investigates and
+proposes one fix from a fixed menu; a person approves it, and the operator carries it out. Replayed
+here on a saved incident (the database is stopped), with the no-LLM baseline as the reasoner:
+
+```console
+$ python -m agent.run --incident database-stopped
+cause     The database is down and the API cannot answer
+evidence  alerts firing: InventoryApiErrors, InventoryApiUnreachable, InventoryApiReplicaDown
+runbook   database-down
+fix       start_database       (a menu entry, never a command; waits for a human)
+steps     3 reasoning steps, 6 read-only tool calls
+```
+
 ## Architecture
 
 ```mermaid
@@ -49,6 +64,9 @@ flowchart LR
     api -->|IAM token · TLS| rds[(RDS PostgreSQL<br/>no internet route)]
   end
   ecr -.->|image by digest| eks
+  agent[AI SRE agent<br/>12 read-only tools · runbooks] -.->|looks, never changes| aws
+  agent -->|cause + one fix from a menu| human([Engineer])
+  human -->|approves with one annotation| op
 ```
 
 How the parts fit and what happens when each one fails: [docs/architecture.md](docs/architecture.md).
@@ -69,6 +87,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Database rebooted under the API | `503` only (never `500`), serving again in about 20 s, 0 restarts |
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
 | Game day on AWS, run twice | the first run found 2 weaknesses; after the fixes the database outage pages at **124 s** and a lost node alerts at 205 s ([results](docs/results.md#game-day-the-platform-broken-on-purpose)) |
+| AI agent on 20 saved incidents (no-LLM baseline; CI fails if it drops) | 12/20 = **60%** fix accuracy, 1 overreach |
+| Write permissions held by the agent | **0** (its role is read-only; the API already refuses it writes) |
 | Registration agent's systemd exposure | 9.6 UNSAFE → **1.5 OK** (Lynis hardening index 68 → 75) |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
@@ -96,6 +116,14 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 - **A known limit.** A scale test with a fake EC2 shows one operator keeps its 15 s schedule up to
   about 400 servers; the bottleneck is its thread pool, not CPU.
 
+**AI operations agent**
+- **It can look, never touch.** Twelve read-only tools over alerts, pods, nodes, EC2, the inventory,
+  metrics and logs, running under a role that gets `403` on every write.
+- **A fix is a menu entry, not a command.** The agent picks one of six named fixes; a person
+  approves it with one annotation, and the operator checks the fix still fits before acting.
+- **Graded, not trusted.** Twenty saved incidents with known answers; CI fails if accuracy falls
+  below the committed floor. A real model must beat the 60% no-LLM baseline to count.
+
 **Delivery and operations**
 - **SLOs, then a game day to check them.** Burn-rate alerts are tested against simulated failures on
   every push, then the live stack is broken on purpose. That showed what the simulations could not.
@@ -120,7 +148,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 
 ## Read the code
 
-Nine stops, in this order, cover the whole design:
+Ten stops, in this order, cover the whole design:
 
 | # | File | What to look for |
 |---|---|---|
@@ -132,22 +160,26 @@ Nine stops, in this order, cover the whole design:
 | 6 | [cloud-init/node.yaml.tftpl](cloud-init/node.yaml.tftpl) | How a bare instance becomes a registered server |
 | 7 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Gates, keyless push, signing, SBOM, provenance, verification |
 | 8 | [k8s/policies/require-signed-images.yaml](k8s/policies/require-signed-images.yaml) | How the cluster tells this pipeline's images from any other |
-| 9 | [docs/decisions.md](docs/decisions.md) | Nineteen decisions: what was chosen, what it beat, what it costs |
+| 9 | [agent/loop.py](agent/loop.py) and [agent/proposal.py](agent/proposal.py) | The agent's loop and the fixed menu a proposal must come from |
+| 10 | [docs/decisions.md](docs/decisions.md) | Nineteen decisions: what was chosen, what it beat, what it costs |
 
 ## Tech stack
 
-**AWS** VPC · EC2 · EKS · RDS · ECR · ALB · STS · IAM Identity Center ·
-**Infrastructure** Terraform · cloud-init · Ansible · ansible-lint · Kubernetes · Kustomize · Helm ·
-**Delivery** GitHub Actions · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM and provenance ·
-**Application** Python · FastAPI · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · Prometheus metrics ·
-**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · SNS · Sloth · promtool ·
-**Testing** pytest · Testcontainers · Ruff · k3s
+**AWS** VPC · EC2 · EKS (Spot nodes, Pod Identity, Capabilities) · RDS · ECR · ALB · NAT gateway · VPC endpoints · STS · KMS · SNS · S3 · CloudWatch Logs · VPC flow logs · Secrets Manager (RDS-managed password) · IAM Identity Center · Amazon Bedrock (Claude Haiku 4.5; back end written, not yet run live) ·
+**Infrastructure** Terraform · cloud-init · Ansible · ansible-lint · Kubernetes · Kustomize · Helm · Docker ·
+**Hardening** ansible-pull · systemd sandboxing · auditd · sysctl · sshd settings · unattended upgrades · Lynis · systemd-analyze ·
+**Delivery** GitHub Actions · GitHub OIDC · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM (Syft) and build provenance ·
+**Application** Python · FastAPI · uvicorn · Pydantic · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · boto3 · prometheus-client ·
+**AI agent** MCP (Model Context Protocol) · BM25 runbook search (standard library) · a no-LLM baseline · a graded eval ·
+**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · Sloth · promtool ·
+**Testing** pytest · Testcontainers · Ruff · k3s · httpx
 
 ## Quick start
 
 ```bash
 make setup && make test     # virtualenv, then 494 tests (needs Docker)
 make run                    # the API locally on :8000
+python -m agent.eval        # the agent graded on 20 saved incidents, no AWS needed
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
 make down                   # servers first, then everything else
 ```
@@ -159,10 +191,13 @@ Details: [docs/deploy.md](docs/deploy.md).
 ```
 app/               inventory API: storage, IAM authentication, metrics, JSON logs
 app/controller/    the server operator: decide, act, Kopf wiring
+agent/             AI SRE agent: read-only MCP tools, runbooks, loop, approval, eval, saved incidents
 cloud-init/        what runs on each server at boot: template and registration agent
 ansible/           the hardening role every server applies to itself at boot
 tests/             494 tests, against in-memory storage and a real PostgreSQL
+gameday/           breaks the running AWS stack on purpose and times each alert
 scale/             scale test: the real operator against a fake EC2
+certs/             the public RDS CA bundle the API verifies TLS against
 migrations/        Alembic schema migrations
 infra/terraform/   bootstrap · ecr-oidc · network · eks · data · fleet · platform
 k8s/               API, operator, Server resources, SLOs, monitoring, policies, Argo CD applications
@@ -180,5 +215,5 @@ docs/              architecture · decisions · deploy · results
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
-- [ ] Read-only AI SRE agent: MCP tools, human-approved fixes, diagnosis accuracy graded in CI
+- [ ] Read-only AI SRE agent: tools, human approval and graded eval are built and tested offline; the real-model run waits on Bedrock quota
 - [ ] Private access only, and a 3-minute demo video
