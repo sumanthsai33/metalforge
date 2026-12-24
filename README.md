@@ -217,4 +217,3 @@ docs/              architecture · decisions · deploy · results
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
 - [ ] Read-only AI SRE agent: tools, human-approved fixes, graded eval
 - [ ] A 3-minute demo video
-- Left out on purpose: private access through Client VPN. In dev, the API accepts one allowlisted IP and an IAM-signed identity on every call; production would add Client VPN or PrivateLink
