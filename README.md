@@ -216,4 +216,5 @@ docs/              architecture · decisions · deploy · results
 - [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
 - [ ] Read-only AI SRE agent: tools, human-approved fixes, graded eval
-- [ ] Private access only, and a 3-minute demo video
+- [ ] A 3-minute demo video
+- Left out on purpose: private access through Client VPN. In dev, the API accepts one allowlisted IP and an IAM-signed identity on every call; production would add Client VPN or PrivateLink
