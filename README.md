@@ -122,7 +122,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 - **A fix is a menu entry, not a command.** The agent picks one of six named fixes; a person
   approves it with one annotation, and the operator checks the fix still fits before acting.
 - **Graded, not trusted.** Twenty saved incidents with known answers; CI fails if accuracy falls
-  below the committed floor. A real model must beat the 60% no-LLM baseline to count.
+  below the committed floor.
 
 **Delivery and operations**
 - **SLOs, then a game day to check them.** Burn-rate alerts are tested against simulated failures on
@@ -165,7 +165,7 @@ Ten stops, in this order, cover the whole design:
 
 ## Tech stack
 
-**AWS** VPC · EC2 · EKS (Spot nodes, Pod Identity, Capabilities) · RDS · ECR · ALB · NAT gateway · VPC endpoints · STS · KMS · SNS · S3 · CloudWatch Logs · VPC flow logs · Secrets Manager (RDS-managed password) · IAM Identity Center · Amazon Bedrock (Claude Haiku 4.5; back end written, not yet run live) ·
+**AWS** VPC · EC2 · EKS (Spot nodes, Pod Identity, Capabilities) · RDS · ECR · ALB · NAT gateway · VPC endpoints · STS · KMS · SNS · S3 · CloudWatch Logs · VPC flow logs · Secrets Manager (RDS-managed password) · IAM Identity Center ·
 **Infrastructure** Terraform · cloud-init · Ansible · ansible-lint · Kubernetes · Kustomize · Helm · Docker ·
 **Hardening** ansible-pull · systemd sandboxing · auditd · sysctl · sshd settings · unattended upgrades · Lynis · systemd-analyze ·
 **Delivery** GitHub Actions · GitHub OIDC · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM (Syft) and build provenance ·
@@ -215,5 +215,5 @@ docs/              architecture · decisions · deploy · results
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
-- [ ] Read-only AI SRE agent: tools, human approval and graded eval are built and tested offline; the real-model run waits on Bedrock quota
+- [ ] Read-only AI SRE agent: tools, human-approved fixes, graded eval
 - [ ] Private access only, and a 3-minute demo video
