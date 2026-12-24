@@ -13,8 +13,7 @@ make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
 ```
 
-The AI agent runs locally on saved incidents, with no AWS needed (`--model bedrock` uses Claude
-on Bedrock and needs model access):
+The AI agent runs locally on saved incidents, with no AWS needed:
 
 ```bash
 .venv/bin/python -m agent.eval                              # accuracy over 20 incidents
@@ -135,10 +134,10 @@ region = ap-south-1
 
 ```bash
 aws eks update-kubeconfig --name metalforge-eks-main --profile metalforge-agent --alias metalforge-agent
-.venv/bin/python -m agent.run --live --model bedrock          # investigate, print a proposal
-.venv/bin/python -m agent.approve --live --model bedrock --context metalforge-eks-main
+.venv/bin/python -m agent.run --live                          # investigate, print a proposal
+.venv/bin/python -m agent.approve --live --context metalforge-eks-main
 .venv/bin/python -m agent.record my-incident                  # save what it sees as an incident
-.venv/bin/python -m agent.eval --model bedrock                # accuracy over the saved incidents
+.venv/bin/python -m agent.eval                                # accuracy over the saved incidents
 ```
 
 `agent.approve` asks before it changes anything and uses your own context (the one `make up`

@@ -294,10 +294,10 @@ the cluster's audit log. An approval that does not fit is ignored, recorded as a
 **Problem:** a claim that the agent works needs a number, but a model call in CI costs money on every
 run, gives different answers each time, and needs cloud credentials in the pipeline.
 **Chosen:** 20 hand-written incidents, each with the expected fix and target. A baseline with fixed
-rules and no model runs in CI against a committed floor (60%); the build fails below it. Real Claude on
-Bedrock is run by hand with the same command, and its score is recorded in the results.
+rules and no model runs in CI against a committed floor (60%); the build fails below it. A model back
+end plugs into the same command and is graded against the same incidents.
 
-**Over:** calling Bedrock on every pull request (a role and a cost in CI, and a build that fails at
+**Over:** calling a model on every pull request (a role and a cost in CI, and a build that fails at
 random when the model varies), and having no eval at all, which would leave "AI agent" unmeasured.
 **Cost:** the CI gate tests the system around the model (runbooks, search, tools, loop, proposal
 rules), not the model's judgment. The incidents and the baseline are written by the same person, so a

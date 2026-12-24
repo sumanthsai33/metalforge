@@ -156,7 +156,6 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | The hardening playbook fails or the sandboxed agent cannot restart | The server stays registered; the playbook's last step restarts the agent, so a broken sandbox shows as a failed unit | Fix the role; new servers pick it up at boot |
 | The AI agent proposes a wrong fix | A person reads the cause, evidence and fix and must answer `y`. The fix is one of six named options, never a command, and the agent's own credentials cannot change anything | Answer no; the runbook is the reference |
 | An approval no longer fits the server (it healed meanwhile) | The operator ignores it, records an `ApprovalIgnored` event and removes the annotation, so a stale approval cannot fire later | None needed |
-| Bedrock is unreachable or throttled | The investigation stops with an error and nothing changes; the alerts and emails are unaffected | Retry, or run it with the no-LLM baseline |
 | An instance dies or fails its status checks | The operator removes the record and launches a replacement | Automatic |
 | Replacements keep failing | After 3 in 30 min the server is marked `Failed` and left alone | Fix the cause, then change the `Server`'s spec |
 | More servers than one operator can check in 15 s (about 400) | Checks and replacements slow down; nothing fails ([results](results.md#how-many-servers-one-operator-can-look-after)) | More threads, or one shared fleet listing |
