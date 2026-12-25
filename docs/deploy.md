@@ -133,7 +133,8 @@ region = ap-south-1
 ```
 
 ```bash
-aws eks update-kubeconfig --name metalforge-eks-main --profile metalforge-agent --alias metalforge-agent
+aws eks update-kubeconfig --name metalforge-eks-main --profile metalforge-agent --alias metalforge-agent \
+  --user-alias metalforge-agent   # its own user: without it, your admin context is overwritten
 .venv/bin/python -m agent.run --live                          # investigate, print a proposal
 .venv/bin/python -m agent.approve --live --context metalforge-eks-main
 .venv/bin/python -m agent.record my-incident                  # save what it sees as an incident

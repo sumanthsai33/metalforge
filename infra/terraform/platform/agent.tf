@@ -135,7 +135,8 @@ resource "kubernetes_role_binding_v1" "agent_monitoring" {
   }
 }
 
-# Read the Server resources (the view policy does not cover custom resources).
+# Read the Server resources and the nodes: the view policy covers neither custom resources nor
+# cluster-scoped objects, which the live stack showed as "nodes is forbidden".
 resource "kubernetes_cluster_role_v1" "agent_servers" {
   metadata {
     name = "${var.project}-agent-servers"
@@ -144,6 +145,12 @@ resource "kubernetes_cluster_role_v1" "agent_servers" {
   rule {
     api_groups = ["metalforge.dev"]
     resources  = ["servers"]
+    verbs      = ["get", "list", "watch"]
+  }
+
+  rule {
+    api_groups = [""]
+    resources  = ["nodes"]
     verbs      = ["get", "list", "watch"]
   }
 }

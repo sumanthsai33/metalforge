@@ -13,5 +13,5 @@ resources:
 # Keep in step with ../inventory-api/kustomization.yaml (tests/test_manifests.py checks it).
 images:
   - name: 532041935241.dkr.ecr.ap-south-1.amazonaws.com/metalforge-ecr-api
-    newTag: 008ea90045ee64d9d5d6e517ca00648cfc7363e3
-    digest: sha256:9ecc52fd11f13e2933bfe8765c506880f43127fff0629955ba6b6fe72b81efec
+    newTag: f234ddad05fdda7dd553edae357f2e6a48d70687
+    digest: sha256:5de6d22a151c408ec26d56886b6b6163f48c01c03c2ee34da761a8044b394451

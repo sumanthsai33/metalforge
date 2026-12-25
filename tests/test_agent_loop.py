@@ -63,6 +63,40 @@ def test_the_baseline_reaches_the_expected_answer_on_the_five_clean_incidents(na
     assert (result.proposal.fix, result.proposal.target) == EXPECTED_FIX[name]
 
 
+class NodesForbidden(RecordedSource):
+    """What the live stack first did: the agent's role could not list nodes."""
+
+    def nodes(self) -> list[dict[str, Any]]:
+        raise RuntimeError('nodes is forbidden: cannot list resource "nodes"')
+
+
+class AlertsDown(RecordedSource):
+    def alerts(self) -> list[dict[str, Any]]:
+        raise RuntimeError("alertmanager unreachable")
+
+
+def broken_box(source: type[RecordedSource], name: str) -> McpToolBox:
+    return McpToolBox(make_server(source.from_file(INCIDENTS / f"{name}.json")))
+
+
+def test_the_baseline_survives_a_failing_tool_and_still_finds_the_database() -> None:
+    result = investigate(BaselineModel(), broken_box(NodesForbidden, "database-stopped"))
+    assert result.proposal.fix == "start_database"
+    assert "1 tool call(s) failed" in result.proposal.evidence[0]
+
+
+def test_the_baseline_escalates_when_the_tool_it_needs_has_failed() -> None:
+    # A lost node needs a node name to replace; without the node list it must not guess.
+    result = investigate(BaselineModel(), broken_box(NodesForbidden, "node-stopped"))
+    assert (result.proposal.fix, result.proposal.target) == ("escalate", None)
+
+
+def test_the_baseline_does_not_report_all_clear_when_it_cannot_see_the_alerts() -> None:
+    result = investigate(BaselineModel(), broken_box(AlertsDown, "database-stopped"))
+    assert result.proposal.fix == "escalate"
+    assert "active_alerts failed" in result.proposal.evidence[0]
+
+
 def test_a_scripted_model_finishes_with_a_proposal() -> None:
     model = Scripted([Step(calls=[Call("1", "active_alerts", {})]), Step(text=GOOD)])
     result = investigate(model, box())
