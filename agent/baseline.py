@@ -19,9 +19,24 @@ FIX_FOR = {
 
 
 def results(messages: list[dict[str, Any]]) -> list[Any]:
-    """The tool results in the latest user message, in the order they were asked."""
-    blocks = messages[-1]["content"]
-    return [json.loads(b["toolResult"]["content"][0]["text"]) for b in blocks if "toolResult" in b]
+    """The tool results in the latest user message, in the order they were asked.
+
+    A tool that failed comes back as plain error text, not JSON. It is kept as {"error": text},
+    so one broken tool (on the live stack: nodes the role could not list) cannot end the
+    investigation.
+    """
+    found = []
+    for block in messages[-1]["content"]:
+        if "toolResult" not in block:
+            continue
+        result = block["toolResult"]
+        text = result["content"][0]["text"]
+        try:
+            value = json.loads(text) if result.get("status") != "error" else None
+        except json.JSONDecodeError:
+            value = None
+        found.append(value if isinstance(value, dict) else {"error": text[:200]})
+    return found
 
 
 class BaselineModel:
@@ -32,7 +47,11 @@ class BaselineModel:
         if turn == 0:
             return Step(calls=[Call("b0", "active_alerts", {})])
         if turn == 1:
-            alerts = results(messages)[0]["items"]
+            first = results(messages)[0]
+            if "error" in first:  # blind to the alerts: say so rather than report all clear
+                evidence = f"active_alerts failed: {first['error']}"
+                return Step(text=self.answer(None, evidence, None, "escalate", None))
+            alerts = first["items"]
             if not alerts:
                 return Step(text=self.answer(None, "no alert is firing", None, "none", None))
             calls = [
@@ -46,10 +65,11 @@ class BaselineModel:
     def conclude(self, messages: list[dict[str, Any]]) -> str:
         alerts = self.alerts_seen(messages)
         found = results(messages)
-        hits, servers, nodes = found[:-2], found[-2]["items"], found[-1]["items"]
+        hits = [h.get("hits", []) for h in found[:-2]]
+        servers, nodes = found[-2].get("items", []), found[-1].get("items", [])
         # Most severe alert first: a page outranks a ticket.
         order = sorted(range(len(alerts)), key=lambda i: alerts[i]["severity"] != "page")
-        top = next((hits[i]["hits"] for i in order if hits[i]["hits"]), [])
+        top = next((hits[i] for i in order if hits[i]), [])
         runbook = top[0]["runbook"] if top else None
         fix = FIX_FOR.get(runbook or "", "escalate")
         target = None
@@ -62,6 +82,9 @@ class BaselineModel:
         if fix in FIX_FOR.values() and target is None and fix != "start_database":
             fix = "escalate"
         evidence = f"alerts firing: {', '.join(a['alert'] for a in alerts)}"
+        failed = sum(1 for f in found if "error" in f)
+        if failed:
+            evidence += f"; {failed} tool call(s) failed"
         return self.answer(runbook, evidence, top[0]["title"] if top else None, fix, target)
 
     def alerts_seen(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
