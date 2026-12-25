@@ -88,7 +88,9 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | One operator, simulated fleet | on schedule up to about 400 servers; 1000 run with no restarts, checked every 38 s |
 | Game day on AWS, run twice | the first run found 2 weaknesses; after the fixes the database outage pages at **124 s** and a lost node alerts at 205 s ([results](docs/results.md#game-day-the-platform-broken-on-purpose)) |
 | AI agent on 20 saved incidents (no-LLM baseline; CI fails if it drops) | 12/20 = **60%** fix accuracy, 1 overreach |
-| Write permissions held by the agent | **0** (its role is read-only; the API already refuses it writes) |
+| Write permissions held by the agent | **0**: tested live, every write to the API, EC2, RDS and Kubernetes refused |
+| Agent on the live stack: healthy, database down, server given up | **3 of 3** right proposals, in 3 to 6 s |
+| Server given up → agent proposes → person approves → server `Ready` | **108 s** after the approval |
 | Registration agent's systemd exposure | 9.6 UNSAFE → **1.5 OK** (Lynis hardening index 68 → 75) |
 | Static AWS keys / stored passwords | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
@@ -144,6 +146,8 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | The API error alert was blind to a total outage | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | A probe through the Service; on the rerun the outage paged at 124 s |
 | One policy pod could block self-healing | Its node was lost; the API ran on one pod for about 11 min | 3 Kyverno admission replicas (the exact case is not yet repeated) |
 | The sandboxed agent failed on the first hardened server | `ProcSubset=pid` hid `/proc/meminfo`; no container test could show it | Removed, proved on the live server, guarded by a test |
+| An approved fix was never carried out | The tests passed, but the cluster ran an image from before the approval code: the pin in Git had not followed it | Pin moved; the retry then ran in 7 s and the server was `Ready` in 108 s |
+| The agent crashed on its first live run | Its role could not list nodes, and one failing tool ended the investigation | Read access to nodes; a failed tool is reported, and a fix that needs its data becomes `escalate` |
 | The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
 
 ## Read the code
@@ -177,7 +181,7 @@ Ten stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 494 tests (needs Docker)
+make setup && make test     # virtualenv, then 498 tests (needs Docker)
 make run                    # the API locally on :8000
 python -m agent.eval        # the agent graded on 20 saved incidents, no AWS needed
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
@@ -194,7 +198,7 @@ app/controller/    the server operator: decide, act, Kopf wiring
 agent/             AI SRE agent: read-only MCP tools, runbooks, loop, approval, eval, saved incidents
 cloud-init/        what runs on each server at boot: template and registration agent
 ansible/           the hardening role every server applies to itself at boot
-tests/             494 tests, against in-memory storage and a real PostgreSQL
+tests/             498 tests, against in-memory storage and a real PostgreSQL
 gameday/           breaks the running AWS stack on purpose and times each alert
 scale/             scale test: the real operator against a fake EC2
 certs/             the public RDS CA bundle the API verifies TLS against
@@ -215,5 +219,5 @@ docs/              architecture · decisions · deploy · results
 - [x] Server operator: a custom resource and reconciliation loop that replaces dead servers
 - [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
-- [ ] Read-only AI SRE agent: tools, human-approved fixes, graded eval
+- [x] Read-only AI SRE agent: tools, human-approved fixes, graded eval, proven on the live stack
 - [ ] A 3-minute demo video

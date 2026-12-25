@@ -61,6 +61,7 @@ controller). At 384 MiB it stayed up.
 | Bootstrap Job, migrate Job, API pods ready | | 5 s, 10 s, 1 s |
 | `platform` | 23 | about 10 min: the Argo CD capability takes 7 min 21 s, and now works first time after a 90 s wait (two earlier builds failed once while the role propagated) |
 | Running cost | | about 0.34 USD an hour with the fleet and Argo CD, destroyed after each session |
+| Rebuilt 2026-12-25 | 112 | about 67 min to every app synced and both servers `Ready`; 13 min to destroy |
 
 ## Servers build themselves
 
@@ -230,6 +231,52 @@ It fails where reading the alert is not enough: the page alert names a symptom, 
 (the operator is down because its node was lost; a server gave up because the database was down),
 a database that is only rebooting, and evidence it cannot weigh. CI fails the build if the baseline
 drops below 60%. That gate tests the runbooks, search, tools and loop, not a model's judgment.
+
+## The agent on the live stack
+
+Run against the real platform with its own read-only role (2026-12-25).
+
+**What it cannot do.** Every attempt made as the agent, with dry-runs or IAM simulation so nothing
+could change even if a barrier were missing:
+
+| Attempt | Result |
+|---|---|
+| Inventory API: `GET /servers` | `200` |
+| Inventory API: `POST /servers`, `DELETE /servers/<id>` | **`403`, `403`** |
+| EC2: terminate, stop, run an instance | **`UnauthorizedOperation`** (all three) |
+| RDS: stop, reboot | **denied** |
+| Kubernetes: approve a fix (annotate), delete a pod, scale the operator | **forbidden** |
+| Kubernetes: read a secret, exec into a pod, anything at all | **no** |
+
+**Three live diagnoses.**
+
+| Incident | Proposal | Time | Note |
+|---|---|---|---|
+| Healthy stack | `none` | 4.3 s | 1 tool call |
+| Database stopped (page after 82 s) | `start_database` | 6.2 s | right, but reached from the alert alone; it did not check `database_status` |
+| Operator gave up on a server | `retry_server web-2` | 3.3 s | picked the right alert out of four firing |
+
+The database outage: the API answered `503`, never `500`, and served again 210 s after the start call.
+
+**The demo, end to end.** One server's machine killed on every replacement, timed by the demo script:
+
+| Since start | |
+|---|---|
+| 115 s | the operator gives up after 3 replacements in 30 minutes |
+| 142 s | `ServerGivenUp` pages; the agent proposes `retry_server web-1` |
+| 147 s | a person approves |
+| 254 s | web-1 `Ready` on a new machine, **108 s after the approval** |
+| 264 s | an unsigned image is refused by Kyverno |
+
+**Found only on the live stack.** None of these could show in the 494 offline tests:
+
+| What happened | Cause | Fix |
+|---|---|---|
+| An approved fix was never carried out | the cluster ran an image from 11 Dec, older than the approval code (18 Dec): the image pin in Git had not followed the code | pin moved to the current signed image; the retry then ran in 7 s |
+| The agent crashed on its first live run | its role could not list nodes, and one failing tool ended the whole investigation | read access to nodes; a failed tool is now reported and a fix that needs its data becomes `escalate` (3 tests) |
+| The agent answered `escalate` for a server the operator gave up on | two pages fired, and list order picked "replacement slow" over "given up" | "given up" outranks the alert it causes (1 test) |
+| A brand-new stack paged with nothing wrong | the probe ran 2 min before the API was ready: 3 of 52 failed, and a fresh Prometheus holds only those minutes, so the page would last about 25 min and the ticket about 2.5 h | restarting Prometheus after the first deploy clears it; a lasting fix is open |
+| The documented agent kube context replaced the admin one | both contexts shared one user entry | `--user-alias` in deploy.md |
 
 ## Servers harden themselves
 
