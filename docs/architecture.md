@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 508 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 513 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -153,6 +153,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | An unsigned or foreign image is deployed | Kyverno refuses the pod; the running version keeps serving | Fix the pin in Git so it names a signed digest |
 | Kyverno is down | The policy fails closed: no new API pods are admitted; running pods are unaffected. It runs 3 replicas: with one, losing its node left the API on one pod for about 11 min | Automatic once a replica is back |
 | Someone changes the cluster by hand | Argo CD reverts it (measured 2.5 s). The two ConfigMaps are the exception: Terraform owns them | Make the change in Git |
+| A registry fails to serve a test image (seen: a `500`, then the anonymous data limit of public.ecr.aws) | Images are pinned by digest; each source is tried 3 times, 5 s and 15 s apart, then PostgreSQL falls back to Docker Hub, which serves the same digest | Automatic; if every source fails, one line names the image |
 | Signing or verification fails (Sigstore or GitHub down) | The run turns red; the image is in ECR but unsigned, and is not pinned for deployment | Push again once the service is back. Tags are immutable, so use a new commit |
 | CI role trust mismatch | The push step fails; no image reaches ECR | Compare token claims with the trust policy |
 | Terraform killed mid-apply | Resources exist that state does not know about; the lock stays | Unlock, import, verify with a plan ([results](results.md#recovering-a-terraform-apply-killed-halfway)) |

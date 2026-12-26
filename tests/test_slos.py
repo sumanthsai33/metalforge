@@ -8,10 +8,10 @@ from typing import Any
 
 import yaml
 
+from tests.images import PROMETHEUS, SLOTH, pull
+
 ROOT = Path(__file__).parent.parent
 SLO = ROOT / "k8s" / "slo"
-SLOTH = "ghcr.io/slok/sloth:v0.16.0"
-PROMETHEUS = "prom/prometheus:v3.16.0"
 
 
 def docker(*args: str) -> str:
@@ -27,7 +27,7 @@ def documents(text: str) -> list[dict[str, Any]]:
 
 
 def test_the_committed_rules_are_what_sloth_generates_from_the_slos() -> None:
-    generated = docker("-v", f"{SLO}:/slo:ro", SLOTH, "generate", "-i", "/slo/slos.yaml")
+    generated = docker("-v", f"{SLO}:/slo:ro", pull(SLOTH), "generate", "-i", "/slo/slos.yaml")
     assert documents(generated) == documents((SLO / "rules.yaml").read_text())
 
 
@@ -39,5 +39,5 @@ def test_alerts(tmp_path: Path) -> None:
     shutil.copy(ROOT / "tests" / "slo" / "cases.yaml", tmp_path)
     docker(
         "--user", str(os.getuid()), "-v", f"{tmp_path}:/slo:ro", "-w", "/slo",
-        "--entrypoint", "promtool", PROMETHEUS, "test", "rules", "cases.yaml",
+        "--entrypoint", "promtool", pull(PROMETHEUS), "test", "rules", "cases.yaml",
     )  # fmt: skip
