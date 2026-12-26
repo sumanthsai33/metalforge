@@ -14,6 +14,14 @@ and measured on real infrastructure.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 
+## Watch it
+
+Two minutes, recorded on the live AWS stack: a server keeps dying until the operator gives up, an
+alert pages, the read-only agent proposes a fix, a person approves it, the operator brings the
+server back, and an unsigned image is refused. The two long waits play at 4x speed, as labelled.
+
+https://github.com/user-attachments/assets/5ddf0c52-717a-4d6a-b9bb-5264ad6e3e42
+
 ## See it heal
 
 One server's instance is terminated from outside, and the operator takes over. Condensed from a
@@ -220,4 +228,4 @@ docs/              architecture · decisions · deploy · results
 - [x] SLOs with burn-rate alerts (Prometheus, Grafana, Loki), a game day that proves each alert fires, and a scale test
 - [x] Hardened servers: an Ansible role every server applies at boot, measured before and after
 - [x] Read-only AI SRE agent: tools, human-approved fixes, graded eval, proven on the live stack
-- [ ] A 3-minute demo video
+- [x] A demo video recorded on the live stack, every step timed
