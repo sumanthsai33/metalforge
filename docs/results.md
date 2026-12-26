@@ -277,6 +277,7 @@ The database outage: the API answered `503`, never `500`, and served again 210 s
 | The agent crashed on its first live run | its role could not list nodes, and one failing tool ended the whole investigation | read access to nodes; a failed tool is now reported and a fix that needs its data becomes `escalate` (3 tests) |
 | The agent answered `escalate` for a server the operator gave up on | two pages fired, and list order picked "replacement slow" over "given up" | "given up" outranks the alert it causes (1 test) |
 | A brand-new stack paged with nothing wrong | the probe ran 2 min before the API was ready: 3 of 52 failed, and a fresh Prometheus holds only those minutes, so the page would last about 25 min and the ticket about 2.5 h | fixed: the SLO counts the probe only from the API's first answer on; a promtool case replays the start-up and stays silent, and an outage right after it still pages |
+| One replacement was noticed only after 76 s | a pass hit a `503` from the API while deleting a record, and Kopf waits 60 s after any error, four normal 15 s ticks | a failed pass is retried at the next 15 s tick (1 test) |
 | The documented agent kube context replaced the admin one | both contexts shared one user entry | `--user-alias` in deploy.md |
 
 ## Servers harden themselves
