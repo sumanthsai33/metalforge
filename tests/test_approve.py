@@ -1,12 +1,15 @@
 """A person approves, or nothing happens. The agent has no path to a changing command."""
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
 
-from agent.approve import annotate_command, approve
-from agent.proposal import Proposal
+import agent.approve as approve_module
+from agent.approve import annotate_command, approve, load_proposal
+from agent.loop import Investigation, dump
+from agent.proposal import Proposal, ProposalError
 
 ROOT = Path(__file__).parent.parent
 
@@ -125,3 +128,68 @@ def test_the_operator_may_patch_servers_so_it_can_remove_the_annotation() -> Non
 
     assert "resources: [servers, servers/status]" in rbac
     assert "verbs: [get, list, watch, patch]" in rbac
+
+
+# The fix a person approves is the one they read, saved by agent.run --save.
+
+
+def saved(tmp_path: Path, **change: object) -> Path:
+    found = Investigation(proposal("retry_server", "web-2"), steps=3, tool_calls=["active_alerts"])
+    text = json.loads(dump(found))
+    text.update(change)
+    path = tmp_path / "proposal.json"
+    path.write_text(json.dumps(text))
+    return path
+
+
+def test_a_saved_proposal_loads_as_exactly_what_was_shown(tmp_path: Path) -> None:
+    assert load_proposal(saved(tmp_path)) == proposal("retry_server", "web-2")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"fix": "delete_everything"}, {"command": "kubectl delete ns fleet"}, {"target": None}],
+)
+def test_an_edited_proposal_is_refused(tmp_path: Path, change: dict[str, object]) -> None:
+    with pytest.raises(ProposalError):
+        load_proposal(saved(tmp_path, **change))
+
+
+def test_a_file_that_is_not_a_proposal_is_refused(tmp_path: Path) -> None:
+    for text in ("not json", "[1, 2]"):
+        (tmp_path / "p.json").write_text(text)
+        with pytest.raises(ProposalError):
+            load_proposal(tmp_path / "p.json")
+    with pytest.raises(ProposalError):
+        load_proposal(tmp_path / "missing.json")
+
+
+def test_approving_a_saved_proposal_does_not_investigate_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_second_look(*_: object) -> None:
+        raise AssertionError("investigated again")
+
+    monkeypatch.setattr(approve_module, "investigate", no_second_look)
+    monkeypatch.setattr(approve_module, "build", no_second_look)
+    path = saved(tmp_path)
+    monkeypatch.setattr("sys.argv", ["approve", "--incident", "x", "--proposal", str(path)])
+    approve_module.main()
+
+    out = capsys.readouterr().out
+    assert "Fix:      retry_server web-2" in out
+    assert "rehearsal, nothing changed" in out
+
+
+def test_what_agent_run_shows_is_what_it_saves_and_approve_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import agent.run
+
+    path = tmp_path / "proposal.json"
+    monkeypatch.setattr("sys.argv", ["run", "--incident", "server-gives-up", "--save", str(path)])
+    agent.run.main()
+
+    assert path.read_text() in capsys.readouterr().out  # the file holds what was printed
+    loaded = load_proposal(path)
+    assert (loaded.fix, loaded.target) == ("retry_server", "web-1")

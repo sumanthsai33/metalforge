@@ -55,10 +55,15 @@ def build(args: argparse.Namespace) -> tuple[Source, Model]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_arguments(parser)
+    parser.add_argument("--save", type=Path, help="also write the proposal to this file")
     args = parser.parse_args()
     configure_logging()
     source, model = build(args)
-    sys.stdout.write(dump(investigate(model, McpToolBox(make_server(source)))) + "\n")
+    found = dump(investigate(model, McpToolBox(make_server(source))))
+    sys.stdout.write(found + "\n")
+    # Logs share stdout, so the proposal a person approves is saved on its own.
+    if args.save:
+        args.save.write_text(found + "\n")
 
 
 if __name__ == "__main__":

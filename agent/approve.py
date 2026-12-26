@@ -2,21 +2,31 @@
 
     python -m agent.approve --incident server-gives-up     # a rehearsal: nothing is changed
     python -m agent.approve --live --context <yours>       # your credentials, not the agent's
+    python -m agent.run --live --save proposal.json        # read it, then approve exactly that:
+    python -m agent.approve --live --proposal proposal.json --context <yours>
 
 The agent only proposes. Approving sets one annotation on the Server resource; the operator
 then carries out the fix and removes it. Fixes the operator cannot carry out (the database, a
 node) are printed as an instruction for a person to follow. This module is never imported by
 the agent's tools, and a test fails if it is: the agent has no path to a changing command.
+
+With --proposal, the fix approved is the one the person read, not a fresh investigation: on the
+live stack a second look between reading and approving found a new alert and proposed something
+else. The operator still checks that an approved fix fits the Server before acting on it.
 """
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
+
+from pydantic import ValidationError
 
 from agent.loop import McpToolBox, investigate
-from agent.proposal import MENU, Proposal
+from agent.proposal import MENU, Proposal, ProposalError
 from agent.run import add_arguments, build
 from agent.server import make_server
 from app.controller.reconcile import APPROVAL_ANNOTATION
@@ -32,6 +42,20 @@ INSTRUCTIONS = {
     "escalate": "no safe fix in the menu: investigate by hand, starting with the runbook",
     "none": "nothing to do: the platform already healed itself",
 }
+
+
+def load_proposal(path: Path) -> Proposal:
+    """The proposal agent.run saved. Anything else in the file, or a bad fix, is refused."""
+    try:
+        saved = json.loads(path.read_text())
+        if not isinstance(saved, dict):
+            raise ProposalError("not a JSON object")
+        # agent.run adds how it got there; that is not part of what is approved.
+        saved.pop("steps", None)
+        saved.pop("tools_used", None)
+        return Proposal.model_validate(saved)
+    except (OSError, json.JSONDecodeError, ValidationError) as error:
+        raise ProposalError(f"{path}: {error}") from error
 
 
 def annotate_command(context: str, target: str, value: str) -> list[str]:
@@ -76,11 +100,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_arguments(parser)
     parser.add_argument("--context", default=None, help="your kubectl context (not the agent's)")
+    parser.add_argument("--proposal", type=Path, help="a proposal agent.run --save wrote")
     args = parser.parse_args()
     configure_logging()
-    source, model = build(args)
-    found = investigate(model, McpToolBox(make_server(source)))
-    p = found.proposal
+    if args.proposal:
+        try:
+            p = load_proposal(args.proposal)
+        except ProposalError as error:
+            sys.exit(f"refused, nothing changed: {error}")
+    else:
+        source, model = build(args)
+        p = investigate(model, McpToolBox(make_server(source))).proposal
     sys.stdout.write(
         f"Cause:    {p.cause}\nRunbook:  {p.runbook}\nFix:      {p.fix} {p.target or ''}\n"
         + "".join(f"Evidence: {e}\n" for e in p.evidence)

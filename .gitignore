@@ -24,3 +24,6 @@ crash.log
 
 # Local assistant instructions
 CLAUDE.md
+
+# A saved agent proposal (agent.run --save): it describes the live platform.
+proposal.json

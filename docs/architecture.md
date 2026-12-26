@@ -50,7 +50,7 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 498 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 505 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
@@ -158,6 +158,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | The AI agent proposes a wrong fix | A person reads the cause, evidence and fix and must answer `y`. The fix is one of six named options, never a command, and the agent's own credentials cannot change anything | Answer no; the runbook is the reference |
 | A tool the agent calls fails (no permission, a timeout) | The investigation goes on; the evidence counts the failed calls, and a fix that needs the missing data becomes `escalate`. If it cannot see the alerts, it escalates instead of reporting all clear | Fix the tool or its role |
 | Two page alerts fire, one caused by the other | "Server given up" outranks "replacement slow", which it explains | None needed |
+| The platform changes between reading a proposal and approving it | A second investigation could propose something else than what the person read | `agent.approve --proposal` approves the saved proposal, never a new one; the operator still checks that it fits |
 | An approval no longer fits the server (it healed meanwhile) | The operator ignores it, records an `ApprovalIgnored` event and removes the annotation, so a stale approval cannot fire later | None needed |
 | An instance dies or fails its status checks | The operator removes the record and launches a replacement | Automatic |
 | Replacements keep failing | After 3 in 30 min the server is marked `Failed` and left alone | Fix the cause, then change the `Server`'s spec |
