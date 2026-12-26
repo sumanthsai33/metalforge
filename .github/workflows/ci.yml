@@ -86,6 +86,20 @@ jobs:
           pip install zizmor==1.33.1
           zizmor .github/workflows/
 
+  # Right after code merges, main is ahead of its pinned image until `make pin` lands, so this warns
+  # instead of failing. `make deploy` runs the same check and refuses (decision 020).
+  pin:
+    name: image pin
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the pinned commit is in the history
+          persist-credentials: false
+      - name: Warn if the pinned image is older than the code
+        run: make -s pin-check || echo "::warning title=Stale image pin::run 'make pin' and open a PR"
+
   push:
     name: push, sign and attest
     needs: [test, scan]

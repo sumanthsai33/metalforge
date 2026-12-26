@@ -154,7 +154,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | The API error alert was blind to a total outage | A game day stopped the database: 2,314 `503`s from the load balancer, none counted by the API | A probe through the Service; on the rerun the outage paged at 124 s |
 | One policy pod could block self-healing | Its node was lost; the API ran on one pod for about 11 min | 3 Kyverno admission replicas (the exact case is not yet repeated) |
 | The sandboxed agent failed on the first hardened server | `ProcSubset=pid` hid `/proc/meminfo`; no container test could show it | Removed, proved on the live server, guarded by a test |
-| An approved fix was never carried out | The tests passed, but the cluster ran an image from before the approval code: the pin in Git had not followed it | Pin moved; the retry then ran in 7 s and the server was `Ready` in 108 s |
+| An approved fix was never carried out | The tests passed, but the cluster ran an image from before the approval code: the pin in Git had not followed it | Pin moved; the retry then ran in 7 s and the server was `Ready` in 108 s. `make deploy` now refuses a pin older than the code, and `make pin` updates it |
 | The agent crashed on its first live run | Its role could not list nodes, and one failing tool ended the investigation | Read access to nodes; a failed tool is reported, and a fix that needs its data becomes `escalate` |
 | The operator crash-looped on its first real deploy | Wrong import path and no user name for uid 10001; the local test had supplied both | Fixed, and the real image now runs in a local cluster before any deploy |
 
@@ -189,7 +189,7 @@ Ten stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 502 tests (needs Docker)
+make setup && make test     # virtualenv, then 507 tests (needs Docker)
 make run                    # the API locally on :8000
 python -m agent.eval        # the agent graded on 20 saved incidents, no AWS needed
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
@@ -206,7 +206,7 @@ app/controller/    the server operator: decide, act, Kopf wiring
 agent/             AI SRE agent: read-only MCP tools, runbooks, loop, approval, eval, saved incidents
 cloud-init/        what runs on each server at boot: template and registration agent
 ansible/           the hardening role every server applies to itself at boot
-tests/             502 tests, against in-memory storage and a real PostgreSQL
+tests/             507 tests, against in-memory storage and a real PostgreSQL
 gameday/           breaks the running AWS stack on purpose and times each alert
 scale/             scale test: the real operator against a fake EC2
 certs/             the public RDS CA bundle the API verifies TLS against
