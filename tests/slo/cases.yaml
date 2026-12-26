@@ -135,7 +135,10 @@ tests:
         values: 1x120 0x60
     promql_expr_test:
       - {eval_time: 119m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
-      - eval_time: 125m
+      # Paged within 6 minutes. At exactly 5 the hour window is barely over the line (5 of 60), and
+      # the probe passes three chained rules evaluated independently, so the page may come one
+      # evaluation later: asserting at 5 failed about 1 run in 6.
+      - eval_time: 126m
         expr: count(ALERTS{alertname="InventoryApiUnreachable",severity="page",alertstate="firing"})
         exp_samples: [{value: 1}]
 
