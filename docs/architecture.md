@@ -50,11 +50,12 @@ flowchart LR
 
 ## Delivery path
 
-1. Every push runs lint, 502 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
+1. Every push runs lint, 507 tests (against a real PostgreSQL), a Trivy image scan, Checkov and zizmor.
    Any finding blocks the build ([decision 004](decisions.md#004--security-scans-block-the-build)).
 2. On `main`, CI assumes an AWS role through OIDC and pushes the image to ECR, tagged with the commit.
 3. CI signs the digest with keyless cosign, attaches an SBOM and build provenance, and verifies them.
-4. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned.
+4. Kustomize pins the image by digest, so the cluster runs exactly the bytes CI scanned. `make pin`
+   updates the pin; `make deploy` refuses one older than the code (decision 020).
 5. A bootstrap Job sets up database roles (once), a migrate Job applies schema changes (every
    deploy), and API pods turn ready by themselves once the schema is in place.
 
@@ -147,6 +148,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 | NAT gateway's AZ fails | Private subnets lose outbound internet (STS and S3 stay reachable through endpoints) | Production: one NAT per AZ |
 | RDS AZ fails | Single-AZ: database down until restored from backup | Production: Multi-AZ standby |
 | A fixable CVE appears in the base image | The build turns red and nothing is pushed | Bump the base image or the upgrade line |
+| The pinned image is older than the code | The cluster runs the old code, and nothing in it fails | `make deploy` refuses it and CI warns on `main`; `make pin` and a small PR fix it |
 | An unsigned or foreign image is deployed | Kyverno refuses the pod; the running version keeps serving | Fix the pin in Git so it names a signed digest |
 | Kyverno is down | The policy fails closed: no new API pods are admitted; running pods are unaffected. It runs 3 replicas: with one, losing its node left the API on one pod for about 11 min | Automatic once a replica is back |
 | Someone changes the cluster by hand | Argo CD reverts it (measured 2.5 s). The two ConfigMaps are the exception: Terraform owns them | Make the change in Git |

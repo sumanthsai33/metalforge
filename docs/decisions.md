@@ -24,6 +24,7 @@ costs. Code comments refer to these by number.
 | [017](#017--the-agent-can-look-and-can-only-propose-from-a-menu) | The AI agent can only look, and proposes one of six named fixes | A shell or kubectl behind a prompt that says "ask first" |
 | [018](#018--a-person-approves-and-the-operator-acts-through-one-annotation) | A person approves; the operator acts through one annotation | An approval queue in the API, or the agent acting after a yes |
 | [019](#019--the-agent-is-graded-on-saved-incidents-and-ci-gates-on-a-baseline) | Saved incidents graded in CI against a no-LLM baseline | Calling a model on every pull request |
+| [020](#020--a-stale-image-pin-is-caught-and-updated-by-one-command) | A stale image pin is caught, and updated by one command | A bot that opens the pin pull request |
 
 ---
 
@@ -302,3 +303,17 @@ random when the model varies), and having no eval at all, which would leave "AI 
 **Cost:** the CI gate tests the system around the model (runbooks, search, tools, loop, proposal
 rules), not the model's judgment. The incidents and the baseline are written by the same person, so a
 score is a floor on this set, not a benchmark. The floor is raised by hand when the baseline improves.
+
+## 020 · A stale image pin is caught, and updated by one command
+
+**Problem:** the image that runs is pinned in Git by commit and digest, and the pin is a second step
+after code merges (the image is built only then). On the live stack the pin was a week behind, and an
+approved fix was silently ignored because the running operator predated the approval code.
+**Chosen:** `make pin-check` compares the pinned commit with the current one, over the files the
+Dockerfile copies. `make deploy` refuses a stale pin, CI warns on `main`, and `make pin` writes the
+tag and digest of the image CI built for the latest `main` commit, for a small pull request.
+
+**Over:** a workflow that opens the pin pull request itself. A pull request opened with GitHub's
+built-in token does not trigger CI, so the required checks would never run; a GitHub App would fix
+that, at the price of a private key to store and rotate.
+**Cost:** a person still runs `make pin` and merges it. Until then `main` carries a warning, by design.

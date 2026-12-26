@@ -12,7 +12,14 @@ AWS     := aws --profile $(AWS_PROFILE) --region $(REGION)
 # Always name the cluster, so a command can never reach whatever kubectl pointed at last.
 KUBECTL := kubectl --context $(CLUSTER)
 
-.PHONY: help setup test scale-test slo-rules game-day lint run up deploy ui down servers-gone
+# The image that runs is pinned in Git (decision 020). Its tag is the commit CI built it from, and
+# the files that go into it are the ones the Dockerfile copies, so a stale pin is one git diff.
+ECR_REPO    ?= metalforge-ecr-api
+PINS        := k8s/inventory-api/kustomization.yaml k8s/operator/kustomization.yaml
+PIN         = $(shell awk '/newTag:/ {print $$2; exit}' k8s/inventory-api/kustomization.yaml)
+IMAGE_FILES = Dockerfile $(shell awk '/^COPY/ && !/--from/ {print $$2}' Dockerfile)
+
+.PHONY: help setup test scale-test slo-rules game-day lint run up deploy ui down servers-gone pin-check pin
 
 help: ## List the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 14
@@ -59,7 +66,21 @@ up: ## Build the stack on AWS (billed by the hour; each plan waits for "yes")
 	$(call TF,platform) apply
 	$(MAKE) deploy
 
-deploy: ## Hand the cluster to Argo CD (part of `up`)
+pin-check: ## Fail if code in the image changed after the pinned build
+	@git diff --quiet $(PIN) HEAD -- $(IMAGE_FILES) || { \
+	  echo "The pinned image ($(PIN)) is older than this code; run 'make pin' and open a PR:"; \
+	  git diff --stat $(PIN) HEAD -- $(IMAGE_FILES); exit 1; }
+	@echo "The pinned image $(PIN) has the current code."
+
+pin: ## Pin the image CI built for the latest main commit (needs AWS login)
+	@set -e; git fetch -q origin main; sha=$$(git rev-parse origin/main); \
+	digest=$$($(AWS) ecr describe-images --repository-name $(ECR_REPO) \
+	  --image-ids imageTag=$$sha --query 'imageDetails[0].imageDigest' --output text) \
+	  || { echo "No image for $$sha yet: wait for CI's push job on main."; exit 1; }; \
+	sed -i -E "s/(newTag: ).*/\1$$sha/; s/(digest: ).*/\1$$digest/" $(PINS); \
+	echo "Pinned $$sha ($$digest). Commit $(PINS) in a pull request."
+
+deploy: pin-check ## Hand the cluster to Argo CD (part of `up`)
 	@set -e; for app in kyverno policies inventory-api operator servers monitoring; do \
 	  $(KUBECTL) apply -f k8s/argocd/$$app.yaml; \
 	done

@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 502 tests
+make test            # 507 tests
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
@@ -79,6 +79,15 @@ argocd_admin_user = "<your Identity Center user name>"
 The image is pinned in `images:` in the `kustomization.yaml` of `k8s/inventory-api` and
 `k8s/operator`. On each sync Argo CD runs the bootstrap Job, then the migration Job, then updates
 the API.
+
+After a change to code that goes into the image merges, and CI's push job on `main` is green:
+
+```bash
+make pin          # writes the tag and digest of the image CI built for the latest main commit
+git switch -c pin-image && git commit -am "chore: pin the image built from main" && git push
+```
+
+`make deploy` runs `make pin-check` first and refuses a pin older than the code (decision 020).
 
 ## Servers
 
