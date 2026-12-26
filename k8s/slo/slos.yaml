@@ -26,14 +26,15 @@ spec:
         ticketAlert: {labels: {severity: ticket}}
     # The API counts only the requests that reach it. With no pod ready the load balancer answers
     # 503 itself, so the first promise above saw none of a total outage (game day, database stopped).
-    # A probe asks the Service every 15 s, so an outage is counted whoever is calling.
+    # A probe asks the Service every 15 s, so an outage is counted whoever is calling. The series
+    # counted is the probe from the API's first answer on (k8s/monitoring/alerts.yaml says why).
     - name: reachability
       objective: 99.5
       description: Probes that the API answers (a 401 to an unsigned request is an answer).
       sli:
         events:
-          errorQuery: sum(count_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) or vector(0)
-          totalQuery: sum(count_over_time(probe_success{job="inventory-api-probe"}[{{.window}}])) > 0
+          errorQuery: sum(count_over_time(metalforge:probe_success:after_first_answer[{{.window}}])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[{{.window}}])) or vector(0)
+          totalQuery: sum(count_over_time(metalforge:probe_success:after_first_answer[{{.window}}])) > 0
       alerting:
         name: InventoryApiUnreachable
         annotations:
