@@ -18,6 +18,7 @@ os.environ.setdefault("METALFORGE_AUTH_DISABLED", "true")
 from app.db import make_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.repository import InMemoryServerRepository, PostgresServerRepository, ServerRepository
+from tests.images import pull
 
 POSTGRES_IMAGE = "public.ecr.aws/docker/library/postgres:18-alpine"
 
@@ -25,6 +26,7 @@ POSTGRES_IMAGE = "public.ecr.aws/docker/library/postgres:18-alpine"
 @pytest.fixture(scope="session")
 def postgres_url() -> Iterator[str]:
     """One throwaway PostgreSQL for the whole test run, built by our real migrations."""
+    pull(POSTGRES_IMAGE)
     with PostgresContainer(POSTGRES_IMAGE, driver="psycopg") as pg:
         url = pg.get_connection_url()
         # Migrations read the same variable as the app (see migrations/env.py).

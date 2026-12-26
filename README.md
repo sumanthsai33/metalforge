@@ -189,7 +189,7 @@ Ten stops, in this order, cover the whole design:
 ## Quick start
 
 ```bash
-make setup && make test     # virtualenv, then 508 tests (needs Docker)
+make setup && make test     # virtualenv, then 511 tests (needs Docker)
 make run                    # the API locally on :8000
 python -m agent.eval        # the agent graded on 20 saved incidents, no AWS needed
 make up                     # the whole stack on AWS: billed by the hour, asks before every apply
@@ -206,7 +206,7 @@ app/controller/    the server operator: decide, act, Kopf wiring
 agent/             AI SRE agent: read-only MCP tools, runbooks, loop, approval, eval, saved incidents
 cloud-init/        what runs on each server at boot: template and registration agent
 ansible/           the hardening role every server applies to itself at boot
-tests/             508 tests, against in-memory storage and a real PostgreSQL
+tests/             511 tests, against in-memory storage and a real PostgreSQL
 gameday/           breaks the running AWS stack on purpose and times each alert
 scale/             scale test: the real operator against a fake EC2
 certs/             the public RDS CA bundle the API verifies TLS against

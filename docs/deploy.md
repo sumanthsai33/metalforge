@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 508 tests
+make test            # 511 tests
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication

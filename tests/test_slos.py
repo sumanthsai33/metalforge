@@ -8,6 +8,8 @@ from typing import Any
 
 import yaml
 
+from tests.images import pull
+
 ROOT = Path(__file__).parent.parent
 SLO = ROOT / "k8s" / "slo"
 SLOTH = "ghcr.io/slok/sloth:v0.16.0"
@@ -15,6 +17,9 @@ PROMETHEUS = "prom/prometheus:v3.16.0"
 
 
 def docker(*args: str) -> str:
+    for image in (SLOTH, PROMETHEUS):
+        if image in args:
+            pull(image)
     done = subprocess.run(
         ["docker", "run", "--rm", *args], capture_output=True, text=True, check=False
     )

@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tests.images import pull
+
 ROOT = Path(__file__).parent.parent
 ANSIBLE = ROOT / "ansible"
 IMAGE = "public.ecr.aws/amazonlinux/amazonlinux:2023"  # what the servers run
@@ -33,6 +35,7 @@ def test_ansible_lint_passes_the_production_profile() -> None:
 
 
 def test_the_role_applies_and_a_second_run_changes_nothing() -> None:
+    pull(IMAGE)
     done = subprocess.run(
         ["docker", "run", "--rm", "-v", f"{ANSIBLE}:/ansible:ro", IMAGE, "sh", "-c", SCRIPT],
         capture_output=True,
