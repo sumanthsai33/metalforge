@@ -82,7 +82,10 @@ def configure(settings: kopf.OperatorSettings, **_: Any) -> None:
     start_http_server(METRICS_PORT)  # /metrics; liveness is Kopf's own /healthz
 
 
-@kopf.timer(*RESOURCE, interval=INTERVAL)
+# A tick that raises (an API 503, an EC2 throttle) is retried after `backoff`. Kopf's default is
+# 60 s, four ticks: on the live stack one 503 stretched a detection to 76 s. Retrying at the normal
+# interval adds no load, and a retry is safe: launches reuse their client token, deletes are no-ops.
+@kopf.timer(*RESOURCE, interval=INTERVAL, backoff=INTERVAL)
 def tick(
     uid: str,
     name: str,
