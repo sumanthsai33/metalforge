@@ -135,7 +135,7 @@ Later layers read earlier ones through remote state, so no ID is ever copied by 
 
 | What breaks | What happens | Recovery |
 |---|---|---|
-| Monitoring starts before the API is ready (a brand-new stack) | The first probes fail, and a fresh Prometheus holds only those minutes, so the availability alert pages for about 25 min with nothing wrong | Restart Prometheus once after the first deploy; a lasting fix is open |
+| Monitoring starts before the API is ready (a brand-new stack) | The first probes fail, and a fresh Prometheus holds only those minutes, so the availability alert would page for about 25 min with nothing wrong | The SLO counts the probe only from the API's first answer on (a recording rule), so start-up failures are left out and later outages page as before; tested with promtool |
 | The probe exporter is down | The availability probe has no data, so its alert stays silent; the replica alert still covers a lost API | Automatic restart |
 | A monitoring pod or its node is lost | Metrics and logs kept on that node are gone; alerting stops until it restarts | Automatic restart. Production: persistent storage and a second Alertmanager |
 | Database down or rebooting | Requests get `503`. Pods turn unready and the ALB stops sending to them. Nothing restarts. The replica alert fires, and the availability probe pages after about 2 min | Automatic: measured about 20 s for a reboot |

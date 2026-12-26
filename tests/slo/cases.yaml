@@ -139,6 +139,29 @@ tests:
         expr: count(ALERTS{alertname="InventoryApiUnreachable",severity="page",alertstate="firing"})
         exp_samples: [{value: 1}]
 
+  # Seen live on 2026-12-25: the probe started before the API existed, and with no older history
+  # those first failures were a large share of the window, so it paged for about 25 minutes.
+  - name: a brand-new stack, probed before the API is up, does not page or ticket
+    interval: 1m
+    input_series:
+      - series: probe_success{job="inventory-api-probe"}
+        values: 0 0 0 1x300
+    promql_expr_test:
+      - {eval_time: 2m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - {eval_time: 10m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - {eval_time: 30m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+      - {eval_time: 150m, expr: 'ALERTS{alertstate="firing",alertname!="ServerOperatorDown"}', exp_samples: []}
+
+  - name: once the API has answered, a new stack's first outage still pages
+    interval: 1m
+    input_series:
+      - series: probe_success{job="inventory-api-probe"}
+        values: 0 0 0 1x60 0x20
+    promql_expr_test:
+      - eval_time: 70m
+        expr: count(ALERTS{alertname="InventoryApiUnreachable",severity="page",alertstate="firing"})
+        exp_samples: [{value: 1}]
+
   - name: one failed probe in a long healthy stretch is not an outage
     interval: 1m
     input_series:

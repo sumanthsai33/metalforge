@@ -1,4 +1,5 @@
-# Things the SLO burn-rate alerts cannot see: something is gone, so there is nothing to count.
+# Things the SLO burn-rate alerts cannot see (something is gone, so there is nothing to count),
+# and the inputs those SLOs read.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -6,6 +7,20 @@ metadata:
   namespace: monitoring
 spec:
   groups:
+    # The reachability SLO counts this copy of the probe, not the probe itself. A probe result is
+    # copied only once the API has answered at least once in the last 3 days (the longest SLO
+    # window). On a brand-new stack the probe starts before the API exists; with no older history
+    # those first failures paged for about 25 minutes and ticketed for hours with nothing wrong.
+    # After the first answer every failure is copied, so an outage pages as before. Not counted:
+    # an API that is already down when Prometheus starts with empty storage, until it answers once.
+    # An API that never comes up is still caught by InventoryApiReplicaDown.
+    - name: slo-inputs
+      interval: 15s # the probe's own interval
+      rules:
+        - record: metalforge:probe_success:after_first_answer
+          expr: |
+            probe_success{job="inventory-api-probe"}
+              and on () (max_over_time(probe_success{job="inventory-api-probe"}[3d]) == 1)
     - name: platform
       rules:
         - alert: InventoryApiReplicaDown

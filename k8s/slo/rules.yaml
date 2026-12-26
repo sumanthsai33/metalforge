@@ -195,9 +195,9 @@ spec:
   - name: sloth-slo-sli-recordings-inventory-api-reachability
     rules:
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[5m])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[5m])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[5m])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[5m])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[5m])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[5m])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -205,9 +205,9 @@ spec:
         sloth_window: 5m
       record: slo:sli_error:ratio_rate5m
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[30m])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[30m])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[30m])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[30m])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[30m])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[30m])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -215,9 +215,9 @@ spec:
         sloth_window: 30m
       record: slo:sli_error:ratio_rate30m
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[1h])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[1h])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[1h])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1h])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[1h])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -225,9 +225,9 @@ spec:
         sloth_window: 1h
       record: slo:sli_error:ratio_rate1h
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[2h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[2h])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[2h])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[2h])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[2h])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[2h])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -235,9 +235,9 @@ spec:
         sloth_window: 2h
       record: slo:sli_error:ratio_rate2h
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[6h])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[6h])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[6h])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[6h])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[6h])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[6h])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -245,9 +245,9 @@ spec:
         sloth_window: 6h
       record: slo:sli_error:ratio_rate6h
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1d])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[1d])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[1d])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[1d])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[1d])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[1d])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
@@ -255,9 +255,9 @@ spec:
         sloth_window: 1d
       record: slo:sli_error:ratio_rate1d
     - expr: |
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[3d])) - sum(sum_over_time(probe_success{job="inventory-api-probe"}[3d])) or vector(0))
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[3d])) - sum(sum_over_time(metalforge:probe_success:after_first_answer[3d])) or vector(0))
         /
-        (sum(count_over_time(probe_success{job="inventory-api-probe"}[3d])) > 0)
+        (sum(count_over_time(metalforge:probe_success:after_first_answer[3d])) > 0)
       labels:
         sloth_id: inventory-api-reachability
         sloth_service: inventory-api
