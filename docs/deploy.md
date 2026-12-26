@@ -7,7 +7,7 @@ lists every command.
 
 ```bash
 make setup           # virtualenv and dependencies
-make test            # 498 tests
+make test            # 505 tests
 make lint
 make slo-rules       # regenerate alert rules after editing k8s/slo/slos.yaml
 make run             # the API on :8000, in memory, without authentication
@@ -135,14 +135,15 @@ region = ap-south-1
 ```bash
 aws eks update-kubeconfig --name metalforge-eks-main --profile metalforge-agent --alias metalforge-agent \
   --user-alias metalforge-agent   # its own user: without it, your admin context is overwritten
-.venv/bin/python -m agent.run --live                          # investigate, print a proposal
-.venv/bin/python -m agent.approve --live --context metalforge-eks-main
+.venv/bin/python -m agent.run --live --save proposal.json    # investigate, print and save a proposal
+.venv/bin/python -m agent.approve --live --proposal proposal.json --context metalforge-eks-main
 .venv/bin/python -m agent.record my-incident                  # save what it sees as an incident
 .venv/bin/python -m agent.eval                                # accuracy over the saved incidents
 ```
 
 `agent.approve` asks before it changes anything and uses your own context (the one `make up`
-created), never the agent's. It sets an annotation on the Server; the operator does the rest.
+created), never the agent's. With `--proposal` it approves the proposal you read, without a second
+investigation. It sets an annotation on the Server; the operator does the rest.
 
 ## Call the API
 

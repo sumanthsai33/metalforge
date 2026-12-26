@@ -273,6 +273,7 @@ The database outage: the API answered `503`, never `500`, and served again 210 s
 | What happened | Cause | Fix |
 |---|---|---|
 | An approved fix was never carried out | the cluster ran an image from 11 Dec, older than the approval code (18 Dec): the image pin in Git had not followed the code | pin moved to the current signed image; the retry then ran in 7 s |
+| Approving asked the agent again, and it answered differently | `agent.approve` ran its own investigation; a new page had fired since the proposal was read, so it proposed `escalate` and nothing was approved | `agent.run --save` keeps the proposal a person reads, and `agent.approve --proposal` approves exactly that one |
 | The agent crashed on its first live run | its role could not list nodes, and one failing tool ended the whole investigation | read access to nodes; a failed tool is now reported and a fix that needs its data becomes `escalate` (3 tests) |
 | The agent answered `escalate` for a server the operator gave up on | two pages fired, and list order picked "replacement slow" over "given up" | "given up" outranks the alert it causes (1 test) |
 | A brand-new stack paged with nothing wrong | the probe ran 2 min before the API was ready: 3 of 52 failed, and a fresh Prometheus holds only those minutes, so the page would last about 25 min and the ticket about 2.5 h | fixed: the SLO counts the probe only from the API's first answer on; a promtool case replays the start-up and stays silent, and an outage right after it still pages |
