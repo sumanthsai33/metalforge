@@ -1,8 +1,9 @@
-"""A model with no intelligence: the floor the real model has to beat.
+"""The agent's reasoner: fixed rules, no language model, so every answer can be explained.
 
-It follows fixed rules: read the alerts, search the runbooks once per alert, take the best hit
-for the most severe alert, and map that runbook to a fix. It makes the loop runnable without
-Bedrock, and its accuracy on the saved incidents is the number Haiku is compared with.
+It reads the alerts, searches the runbooks once per alert, takes the best hit for the most
+severe alert, and maps that runbook to a fix. Its accuracy on the saved incidents is the floor
+CI holds it to (decision 019); a model back end would plug into the same interface and be graded
+against the same incidents.
 """
 
 import json
