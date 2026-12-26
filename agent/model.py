@@ -1,7 +1,7 @@
 """The model behind the agent. The loop talks to this interface and never knows which it has.
 
-Messages use the Bedrock Converse layout (a role and a list of content blocks), because it is
-what the real back end needs; the scripted and baseline models read and write the same layout.
+Messages are a role and a list of content blocks (text, a tool request, a tool result), the layout
+tool-calling model APIs use, so a model back end can plug in without changing the loop.
 """
 
 from dataclasses import dataclass, field
@@ -35,40 +35,3 @@ class Model(Protocol):
     def step(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> Step: ...
-
-
-class BedrockModel:
-    """Claude on Amazon Bedrock through the Converse API."""
-
-    def __init__(self, client: Any, model_id: str, max_tokens: int = 1024) -> None:
-        self.client, self.model_id, self.max_tokens = client, model_id, max_tokens
-
-    def step(
-        self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> Step:
-        specs = [
-            {
-                "toolSpec": {
-                    "name": t["name"],
-                    "description": t["description"],
-                    "inputSchema": {"json": t["input_schema"]},
-                }
-            }
-            for t in tools
-        ]
-        reply = self.client.converse(
-            modelId=self.model_id,
-            system=[{"text": system}],
-            messages=messages,
-            toolConfig={"tools": specs},
-            inferenceConfig={"maxTokens": self.max_tokens, "temperature": 0},
-        )
-        blocks = reply["output"]["message"]["content"]
-        return Step(
-            calls=[
-                Call(b["toolUse"]["toolUseId"], b["toolUse"]["name"], b["toolUse"]["input"])
-                for b in blocks
-                if "toolUse" in b
-            ],
-            text="".join(b["text"] for b in blocks if "text" in b),
-        )

@@ -1,13 +1,12 @@
 """Grade the agent on the saved incidents: accuracy over N incidents.
 
-    python -m agent.eval                              # the no-LLM baseline: free, deterministic
-    python -m agent.eval --model bedrock              # real Claude on Bedrock: costs a little
+    python -m agent.eval                              # free and deterministic
+    python -m agent.eval --only database-stopped      # one incident
 
 An answer is correct when its fix and its target match the expected ones. The runbook is graded
 separately. `--floor` makes the command exit 1 below that accuracy; CI runs the baseline against
 the floor in agent/eval_floor.json. That gate tests everything around the model (runbooks, search,
-tools, loop, proposal rules), not the model's judgment: the Bedrock score is a recorded result
-(decision 019).
+tools, loop, proposal rules), and the reasoner's choices (decision 019).
 """
 
 import argparse
@@ -21,7 +20,7 @@ from typing import Any
 from agent.baseline import BaselineModel
 from agent.loop import AgentError, McpToolBox, investigate
 from agent.model import Model
-from agent.run import DEFAULT_MODEL_ID, INCIDENTS
+from agent.run import INCIDENTS
 from agent.server import make_server
 from agent.sources import RecordedSource
 
@@ -103,10 +102,6 @@ def floor(model: str) -> float:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["baseline", "bedrock"], default="baseline")
-    parser.add_argument("--model-id", default=DEFAULT_MODEL_ID)
-    parser.add_argument("--profile", default="metalforge-agent")
-    parser.add_argument("--region", default="ap-south-1")
     parser.add_argument("--only", nargs="*", help="grade only these incidents")
     parser.add_argument("--floor", type=float, help="exit 1 below this accuracy")
     parser.add_argument("--json", type=Path, help="also write the grades to this file")
@@ -114,17 +109,7 @@ def main() -> None:
     logging.getLogger().setLevel(logging.ERROR)  # one line per tool call would bury the table
     logging.getLogger("agent").setLevel(logging.ERROR)
 
-    model: Model
-    if args.model == "bedrock":
-        import boto3
-
-        from agent.model import BedrockModel
-
-        session = boto3.Session(profile_name=args.profile, region_name=args.region)
-        model = BedrockModel(session.client("bedrock-runtime"), args.model_id)
-    else:
-        model = BaselineModel()
-    grades = evaluate(model, args.only)
+    grades = evaluate(BaselineModel(), args.only)
     sys.stdout.write(table(grades) + "\n")
     if args.json:
         args.json.write_text(json.dumps([g.__dict__ for g in grades], indent=2) + "\n")

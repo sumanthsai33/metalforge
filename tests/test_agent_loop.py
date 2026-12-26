@@ -8,7 +8,7 @@ import pytest
 
 from agent.baseline import BaselineModel
 from agent.loop import SYSTEM, AgentError, McpToolBox, investigate
-from agent.model import BedrockModel, Call, Step
+from agent.model import Call, Step
 from agent.proposal import MENU, Proposal, ProposalError, parse
 from agent.server import make_server
 from agent.sources import RecordedSource
@@ -202,34 +202,3 @@ def test_the_menu_has_no_free_form_command() -> None:
         "none", "start_database", "retry_server", "replace_server", "replace_node", "escalate",
     }  # fmt: skip
     assert "command" not in Proposal.model_fields
-
-
-# --- Bedrock back end, with a fake client -------------------------------------------------------
-
-
-class FakeClient:
-    def __init__(self, content: list[dict[str, Any]]) -> None:
-        self.content, self.sent = content, {}
-
-    def converse(self, **kwargs: Any) -> dict[str, Any]:
-        self.sent = kwargs
-        return {"output": {"message": {"role": "assistant", "content": self.content}}}
-
-
-TOOLS = [{"name": "active_alerts", "description": "d", "input_schema": {"type": "object"}}]
-
-
-def test_bedrock_model_reads_tool_requests() -> None:
-    client = FakeClient([{"toolUse": {"toolUseId": "t1", "name": "active_alerts", "input": {}}}])
-    step = BedrockModel(client, "model-x").step("sys", [], TOOLS)
-    assert step.calls == [Call("t1", "active_alerts", {})]
-
-
-def test_bedrock_model_reads_the_final_text_and_sends_the_tools() -> None:
-    client = FakeClient([{"text": GOOD}])
-    step = BedrockModel(client, "model-x").step("sys", [], TOOLS)
-    assert step.text == GOOD and not step.calls
-    sent = client.sent
-    assert sent["modelId"] == "model-x"
-    assert sent["inferenceConfig"]["temperature"] == 0
-    assert sent["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"] == {"json": {"type": "object"}}
