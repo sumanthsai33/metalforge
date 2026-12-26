@@ -1,18 +1,33 @@
 # MetalForge
 
-**Machines die. MetalForge notices, replaces them and keeps the inventory true, with no human in the loop.**
+**Machines die. MetalForge replaces them by itself, and when it can't, an AI agent diagnoses the
+problem and a person approves the fix.**
+
+I build and run this kind of server platform at work on AWS. MetalForge is a complete, public
+version of it, so the whole thing can be seen working end to end; every name and address in it is
+invented.
 
 You declare the servers you want, in Git. A Kubernetes operator builds each one on AWS from a
 launch template and cloud-init, the server registers itself in an inventory, and when a machine
-dies, stops or hangs, the operator removes its record and brings up a replacement. Everything
-around it is built the way a production platform is: keyless, least-privilege, signed, GitOps,
-and measured on real infrastructure.
+dies, stops or hangs, the operator removes its record and brings up a replacement. When it cannot
+fix something, it stops, an SLO alert pages, and a read-only AI agent proposes one fix for a person
+to approve. Everything around it is built the way a production platform is: keyless,
+least-privilege, signed, GitOps, and measured on real infrastructure.
 
 [![CI](https://github.com/sumanthsai33/metalforge/actions/workflows/ci.yml/badge.svg)](https://github.com/sumanthsai33/metalforge/actions/workflows/ci.yml)
-![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform&logoColor=white)
-![Kubernetes](https://img.shields.io/badge/Amazon%20EKS-1.37-326CE5?logo=kubernetes&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-EKS%20%C2%B7%20EC2%20%C2%B7%20RDS-FF9900)
+![Terraform](https://img.shields.io/badge/Terraform-7B42BC?logo=terraform&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-1.37-326CE5?logo=kubernetes&logoColor=white)
+![Argo CD](https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo&logoColor=white)
+![Kyverno](https://img.shields.io/badge/Kyverno-signed%20images%20only-1A73E8)
+![Sigstore](https://img.shields.io/badge/cosign-keyless-2E2F66?logo=sigstore&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-SLOs-E6522C?logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana%20%C2%B7%20Loki-F46800?logo=grafana&logoColor=white)
+![Ansible](https://img.shields.io/badge/Ansible-hardening-EE0000?logo=ansible&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-read--only%20agent-111111)
 
 ## Watch it
 
@@ -46,12 +61,19 @@ here on a saved incident (the database is stopped), with the no-LLM baseline as 
 
 ```console
 $ python -m agent.run --incident database-stopped
-cause     The database is down and the API cannot answer
-evidence  alerts firing: InventoryApiErrors, InventoryApiUnreachable, InventoryApiReplicaDown
-runbook   database-down
-fix       start_database       (a menu entry, never a command; waits for a human)
-steps     3 reasoning steps, 6 read-only tool calls
+{
+  "cause": "The database is down and the API cannot answer",
+  "evidence": ["alerts firing: InventoryApiErrors, InventoryApiUnreachable, InventoryApiReplicaDown"],
+  "runbook": "database-down",
+  "fix": "start_database",
+  "target": null,
+  "steps": 3,
+  "tools_used": ["active_alerts", "search_runbooks", "search_runbooks", "search_runbooks",
+                 "list_server_resources", "list_nodes"]
+}
 ```
+
+`fix` is a name from a menu of six, never a command. Nothing changes until a person approves it.
 
 ## Architecture
 
@@ -100,9 +122,9 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 | Agent on the live stack: healthy, database down, server given up | **3 of 3** right proposals, in 3 to 6 s |
 | Server given up → agent proposes → person approves → server `Ready` | **108 s** after the approval |
 | Registration agent's systemd exposure | 9.6 UNSAFE → **1.5 OK** (Lynis hardening index 68 → 75) |
-| Static AWS keys / stored passwords | **0 / 0** |
+| Static AWS keys / passwords in code, CI or Terraform state | **0 / 0** |
 | Fixable HIGH/CRITICAL vulnerabilities in the image | 12 → **0** |
-| CI: lint, 494 tests, scans, build, push, sign, verify | 3 min 52 s |
+| CI: lint, 513 tests, scans, build, push, sign, verify | about 4 min (3 min 39 s to 4 min 48 s) |
 | Running cost | about 0.34 USD an hour, built and destroyed every session |
 
 ## Engineering highlights
@@ -114,23 +136,24 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
   looping, and it never replaces anything when it cannot see the inventory.
 - **Blast radius in IAM, not in code.** The operator can launch only from one template and can
   terminate only what it launched: asked to terminate an EKS node, AWS answers `UnauthorizedOperation`.
+- **A known limit.** A scale test with a fake EC2 shows one operator keeps its 15 s schedule up to
+  about 400 servers; the bottleneck is its thread pool, not CPU.
 
 **Security**
-- **No secrets anywhere.** CI uses GitHub OIDC, pods use Pod Identity, the database login is a
-  15-minute IAM token, and API callers prove their IAM role with a signed STS request.
+- **No secrets to leak.** CI uses GitHub OIDC, pods use Pod Identity, the database login is a
+  15-minute IAM token, and API callers prove their IAM role with a signed STS request. The one
+  password, RDS's master, is created and rotated by AWS in Secrets Manager and read by one Job.
 - **Least privilege, tested.** A read-only role gets `403` on every write; a server can change only
   its own record; the app's database user cannot alter the schema.
 - **A signed supply chain.** Keyless cosign signatures, an SBOM and build provenance on every image.
   The cluster refuses anything this pipeline did not sign; there is no signing key to leak.
 
-- **A known limit.** A scale test with a fake EC2 shows one operator keeps its 15 s schedule up to
-  about 400 servers; the bottleneck is its thread pool, not CPU.
-
 **AI operations agent**
 - **It can look, never touch.** Twelve read-only tools over alerts, pods, nodes, EC2, the inventory,
   metrics and logs, running under a role that gets `403` on every write.
 - **A fix is a menu entry, not a command.** The agent picks one of six named fixes; a person
-  approves it with one annotation, and the operator checks the fix still fits before acting.
+  approves exactly the proposal they read, with one annotation, and the operator checks the fix
+  still fits the server before acting.
 - **Graded, not trusted.** Twenty saved incidents with known answers; CI fails if accuracy falls
   below the committed floor.
 
@@ -142,7 +165,7 @@ All measured on the running stack in AWS, not estimated. Evidence in [docs/resul
 - **Fails safe.** Liveness and readiness are separate, so a database outage never causes a restart
   loop. The API refuses to start without its auth settings; migrations run as a Job, never at startup.
 - **All infrastructure in code.** Seven Terraform layers with remote state and locking; the whole
-  stack builds in about 30 minutes and is torn down after every session.
+  stack, 112 resources, builds in about an hour and is torn down after every session.
 
 ## Hard problems along the way
 
@@ -173,18 +196,21 @@ Ten stops, in this order, cover the whole design:
 | 7 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Gates, keyless push, signing, SBOM, provenance, verification |
 | 8 | [k8s/policies/require-signed-images.yaml](k8s/policies/require-signed-images.yaml) | How the cluster tells this pipeline's images from any other |
 | 9 | [agent/loop.py](agent/loop.py) and [agent/proposal.py](agent/proposal.py) | The agent's loop and the fixed menu a proposal must come from |
-| 10 | [docs/decisions.md](docs/decisions.md) | Nineteen decisions: what was chosen, what it beat, what it costs |
+| 10 | [docs/decisions.md](docs/decisions.md) | Twenty decisions: what was chosen, what it beat, what it costs |
 
 ## Tech stack
 
-**AWS** VPC · EC2 · EKS (Spot nodes, Pod Identity, Capabilities) · RDS · ECR · ALB · NAT gateway · VPC endpoints · STS · KMS · SNS · S3 · CloudWatch Logs · VPC flow logs · Secrets Manager (RDS-managed password) · IAM Identity Center ·
-**Infrastructure** Terraform · cloud-init · Ansible · ansible-lint · Kubernetes · Kustomize · Helm · Docker ·
-**Hardening** ansible-pull · systemd sandboxing · auditd · sysctl · sshd settings · unattended upgrades · Lynis · systemd-analyze ·
-**Delivery** GitHub Actions · GitHub OIDC · Argo CD · Kyverno · Trivy · Checkov · zizmor · Sigstore cosign · SBOM (Syft) and build provenance ·
-**Application** Python · FastAPI · uvicorn · Pydantic · Kopf (Kubernetes operator) · SQLAlchemy · Alembic · PostgreSQL · boto3 · prometheus-client ·
-**AI agent** MCP (Model Context Protocol) · BM25 runbook search (standard library) · a no-LLM baseline · a graded eval ·
-**Observability** Prometheus · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · Sloth · promtool ·
-**Testing** pytest · Testcontainers · Ruff · k3s · httpx
+| Area | Tools |
+|---|---|
+| **AWS** | VPC · EC2 · EKS (Spot nodes, Pod Identity, Capabilities) · RDS PostgreSQL · ECR · ALB · AWS Load Balancer Controller · NAT gateway · VPC endpoints · IAM · STS · KMS · SNS · S3 · CloudWatch Logs · VPC flow logs · Secrets Manager · IAM Identity Center · AWS CLI |
+| **Infrastructure as code** | Terraform (AWS, Kubernetes, random and time providers) · S3 remote state with locking · cloud-init · Ansible · ansible-pull · ansible-lint |
+| **Kubernetes** | Amazon EKS · a custom resource and operator (Kopf) · Kustomize · Helm · kubectl · Argo CD · Kyverno · k3s for local tests |
+| **Supply chain and CI** | GitHub Actions · GitHub OIDC · Docker · Buildx · Trivy · Checkov · zizmor · Sigstore cosign (keyless) · Syft SBOM · GitHub build provenance attestations |
+| **Observability and SLOs** | Prometheus · Prometheus Operator (kube-prometheus-stack) · kube-state-metrics · Alertmanager · Grafana · Loki · Alloy · blackbox exporter · Sloth · promtool · SNS alerts |
+| **Server hardening** | systemd sandboxing · auditd · sysctl · sshd settings · dnf-automatic security updates · Lynis · systemd-analyze |
+| **Application** | Python 3.14 · FastAPI · uvicorn · Pydantic · SQLAlchemy · psycopg · Alembic · boto3 · prometheus-client · structured JSON logs |
+| **AI agent** | MCP (Model Context Protocol) · 12 read-only tools · BM25 runbook search · a rule-based reasoner · a graded eval of 20 incidents |
+| **Testing and tooling** | pytest · Testcontainers · Ruff · httpx · GNU Make · Mermaid |
 
 ## Quick start
 
