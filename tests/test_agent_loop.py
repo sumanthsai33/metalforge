@@ -97,6 +97,15 @@ def test_the_baseline_does_not_report_all_clear_when_it_cannot_see_the_alerts() 
     assert "active_alerts failed" in result.proposal.evidence[0]
 
 
+def test_a_given_up_server_outranks_the_slow_replacement_it_causes() -> None:
+    # As on the live stack: both page, and the slow-replacement alert comes first in the list.
+    data = json.loads((INCIDENTS / "server-gives-up.json").read_text())
+    slow, given_up = data["alerts"][1], data["alerts"][0]
+    data["alerts"] = [{**slow, "severity": "page"}, given_up]
+    result = investigate(BaselineModel(), McpToolBox(make_server(RecordedSource(data))))
+    assert (result.proposal.fix, result.proposal.target) == ("retry_server", "web-1")
+
+
 def test_a_scripted_model_finishes_with_a_proposal() -> None:
     model = Scripted([Step(calls=[Call("1", "active_alerts", {})]), Step(text=GOOD)])
     result = investigate(model, box())

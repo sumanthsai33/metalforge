@@ -18,6 +18,10 @@ FIX_FOR = {
 }
 
 
+# A server the operator gave up on is the reason its replacement is slow, not a second problem.
+EXPLAINS = {"ServerGivenUp": {"ServerReplacementSlow"}}
+
+
 def results(messages: list[dict[str, Any]]) -> list[Any]:
     """The tool results in the latest user message, in the order they were asked.
 
@@ -67,8 +71,13 @@ class BaselineModel:
         found = results(messages)
         hits = [h.get("hits", []) for h in found[:-2]]
         servers, nodes = found[-2].get("items", []), found[-1].get("items", [])
-        # Most severe alert first: a page outranks a ticket.
-        order = sorted(range(len(alerts)), key=lambda i: alerts[i]["severity"] != "page")
+        # Most severe alert first: a page outranks a ticket. Between equals, an alert that another
+        # one explains goes last: on the live stack both paged, and list order picked "escalate".
+        explained = {x for a in alerts for x in EXPLAINS.get(a["alert"], ())}
+        order = sorted(
+            range(len(alerts)),
+            key=lambda i: (alerts[i]["severity"] != "page", alerts[i]["alert"] in explained),
+        )
         top = next((hits[i] for i in order if hits[i]), [])
         runbook = top[0]["runbook"] if top else None
         fix = FIX_FOR.get(runbook or "", "escalate")
