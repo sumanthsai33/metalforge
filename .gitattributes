@@ -1,0 +1,2 @@
+# Alembic's template for new migrations is not code of this project: keep it out of the language bar.
+migrations/script.py.mako linguist-detectable=false
